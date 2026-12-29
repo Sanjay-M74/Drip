@@ -44,22 +44,35 @@ body{font-family:Inter,-apple-system,sans-serif}h1{font-size:28px}
 button,select,input,button.go,.pick,figure,[role=status]{border-radius:8px}figure,[role=status],.pick{border:1px solid var(--line)}
 nav{grid-auto-flow:column}.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .cal button{padding:2px;min-height:58px;font-size:12px;overflow:hidden}.cal img{width:100%;height:32px;object-fit:cover;display:block}
-.cal button.on,figure.on{outline:2px solid var(--accent)}.advice{white-space:pre-wrap}
+.cal button.on,figure.on{outline:2px solid var(--accent)}.advice{white-space:pre-wrap;border-left:3px solid var(--accent);padding-left:12px}.advice:empty{display:none}
+.wide{display:block;width:100%;margin:0 0 10px}.q{margin:16px 0 6px;font-size:14px;font-weight:600}
+.pickers{display:flex;flex-wrap:wrap;gap:6px}.pickers button{min-height:40px;padding:6px 12px;font-size:15px;border-radius:99px;text-transform:capitalize}.pickers button.on{background:var(--accent);color:var(--on)}
+.pickers i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-2px;border:1px solid var(--mute)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding:2px}.chips button{border-radius:99px;min-height:40px;padding:6px 16px;white-space:nowrap}.chips button.on{background:var(--accent);color:var(--on)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tiles div{border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px}.tiles b{display:block;font-size:26px}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <main id="app">Loading your wardrobe…</main>
 <nav id="nav"></nav>
 <script>
-const TYPES={top:['shirt','t-shirt','polo','kurta','hoodie','sweater'],bottom:['pants','jeans','shorts','joggers','veshti'],outer:['jacket','blazer'],footwear:['shoes','sneakers','sandals'],accessory:['cap','watch','ring','bracelet','tie','belt']};
-const COLORS={black:[20,20,20],white:[240,240,240],grey:[128,128,128],navy:[30,40,90],blue:[50,110,210],green:[50,130,70],olive:[115,115,50],red:[190,40,40],maroon:[110,30,45],pink:[230,140,170],yellow:[230,200,50],orange:[225,120,40],brown:[120,80,50],beige:[210,190,150],purple:[120,70,160]};
-const MATERIALS=['cotton','linen','denim','polyester','knit','wool','fleece','leather','suede','canvas','metal','other'];
-const PATTERNS=['solid','striped','checked','printed','textured'];
-const OCC=['casual','office','party','formal','sport','festive'];
+const TYPES={top:['shirt','t-shirt','polo','kurta','hoodie','sweater','sweatshirt','jersey','tank top'],bottom:['pants','jeans','trousers','chinos','cargo pants','track pants','shorts','joggers','veshti'],outer:['jacket','blazer','overshirt','denim jacket'],footwear:['shoes','sneakers','formal shoes','loafers','boots','sandals','slippers'],accessory:['cap','watch','ring','bracelet','chain','tie','belt','bag','sunglasses','socks']};
+const CATS={top:'Upper wear',bottom:'Bottom wear',outer:'Layers',footwear:'Footwear',accessory:'Accessories'};
+const COLORS={black:[20,20,20],charcoal:[60,62,66],grey:[128,128,128],silver:[192,192,196],white:[245,245,245],cream:[240,232,205],beige:[210,190,150],khaki:[175,160,115],tan:[195,145,95],brown:[115,75,45],navy:[30,40,90],blue:[45,100,205],'sky blue':[135,190,235],teal:[20,125,125],green:[50,135,70],'dark green':[25,70,45],olive:[110,112,50],mint:[165,220,190],red:[195,40,40],maroon:[110,30,45],rust:[165,75,40],orange:[230,125,40],mustard:[205,160,35],yellow:[240,210,55],gold:[200,170,90],peach:[245,190,160],pink:[230,135,170],lavender:[185,165,225],purple:[115,65,160]};
+const MATERIALS=['cotton','linen','denim','polyester','jersey','knit','corduroy','twill','rayon','silk','nylon','wool','fleece','leather','synthetic leather','suede','canvas','metal','other'];
+const PATTERNS=['solid','textured','striped','pinstripe','checked','printed','graphic','logo','colour block','floral','polka dots','camouflage','embroidered','faded'];
+const FITS=['slim','regular','straight','tapered','loose','oversized'],FINISH=['smooth','ribbed','grainy','matte','shiny','distressed'],STYLES=['casual','smart casual','formal','sporty','ethnic'];
+const FIELDS={type:Object.values(TYPES).flat(),color:Object.keys(COLORS),material:MATERIALS,pattern:PATTERNS,fit:FITS,finish:FINISH,style:STYLES};
+const label=i=>esc(i.name||i.color+' '+i.type),info=i=>[i.material,i.pattern,i.fit].filter(Boolean).join(', ');
+const say=i=>[i.color,i.pattern,i.material,i.type].join(' ')+[i.fit&&i.fit+' fit',i.finish,i.style,i.name].filter(Boolean).map(x=>', '+x).join('');
+const OCC=['casual','college','errands','travel','hospital visit','temple visit','condolence visit','family function','date','office','interview','party','formal','sport','festive'];
+const SUBTLE=['hospital visit','temple visit','condolence visit','interview'];
+const loud=i=>['red','orange','yellow','pink','gold','mustard','lavender','purple','mint','peach'].includes(i.color)||['graphic','logo','camouflage','floral','polka dots','embroidered','colour block','printed'].includes(i.pattern)||['shiny','distressed'].includes(i.finish);
 const $=s=>document.querySelector(s),today=(n=0)=>new Date(Date.now()+n*864e5).toLocaleDateString('en-CA');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const role=t=>Object.keys(TYPES).find(r=>TYPES[r].includes(t));
 const opts=(a,v)=>a.map(x=>`<option${x===v?' selected':''}>${x}</option>`).join('');
-let S={items:[],log:[],lastWash:0,weather:{temp:31,sky:'sunny'}},db,tab='today',look=null,draft=null,note='',confirmWash=false,canSave=false;
+let S={items:[],log:[],lastWash:0,weather:{temp:31,sky:'sunny'}},db,tab='today',look=null,draft=null,note='',confirmWash=false,canSave=false,cat='all';
 
 function open_(){return new Promise((ok,no)=>{const r=indexedDB.open('drip',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 function load(){return new Promise((ok,no)=>{const r=db.transaction('kv').objectStore('kv').get('state');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
@@ -74,21 +87,21 @@ const pref=(k,d='')=>localStorage.getItem(k)||d;
 async function ai(parts){const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${pref('gmodel','gemini-3.8-flash')}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':pref('gkey')},body:JSON.stringify({contents:[{parts}]})});
  const j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);return j.candidates[0].content.parts.map(p=>p.text||'').join('')}
 async function tag(d){note='AI is reading the photo…';draw();
- try{const t=await ai([{text:`Identify the clothing item. Reply with only JSON with keys type, color, material, pattern. Allowed type: ${Object.values(TYPES).flat()}. color: ${Object.keys(COLORS)}. material: ${MATERIALS}. pattern: ${PATTERNS}.`},{inline_data:{mime_type:'image/jpeg',data:d.img.split(',')[1]}}]);
+ try{const t=await ai([{text:`Identify the clothing item in the photo. Look closely at weave and surface to judge the material. Reply with only JSON with keys ${Object.keys(FIELDS)}, name. Allowed values: ${Object.entries(FIELDS).map(([k,a])=>k+': '+a.join(', ')).join('; ')}. name: up to 4 words describing what makes this piece distinct.`},{inline_data:{mime_type:'image/jpeg',data:d.img.split(',')[1]}}]);
   const j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
-  for(const [k,a] of [['type',Object.values(TYPES).flat()],['color',Object.keys(COLORS)],['material',MATERIALS],['pattern',PATTERNS]])if(a.includes(j[k]))d[k]=j[k];
-  note='AI filled the details. Check them, then save.'}catch(e){note='AI tagging failed: '+esc(e.message)}draw()}
+  for(const [k,a] of Object.entries(FIELDS))if(a.includes(j[k]))d[k]=j[k];
+  if(!d.name&&typeof j.name==='string')d.name=j.name.slice(0,40);
+  note='AI filled the details. It can get materials wrong, so check them.'}catch(e){note='AI tagging failed: '+esc(e.message)}draw()}
 async function advise(l){l.advice='Thinking…';draw();
- const say=i=>`${i.color} ${i.pattern} ${i.material} ${i.type}`;
  const liked=S.log.filter(x=>x.ok).slice(-8).map(x=>x.ids.map(byId).filter(Boolean).map(say).join(' + ')).join('; ');
- try{l.advice=await ai([{text:`Give short, practical styling advice (under 80 words, plain text) for this outfit: ${l.pick.map(say).join(', ')}. Occasion ${l.occ}, ${S.weather.temp}°C, ${S.weather.sky}. My other available clothes: ${S.items.filter(i=>!held(i)&&!l.pick.includes(i)).map(say).join('; ')||'none'}. STRICT RULE: mention only clothes from these two lists. Never suggest buying or adding any other clothing, shoes or accessories. If nothing else I own would help, just explain how to wear this outfit (tuck, roll, button, layer what is listed). Outfits I liked before: ${liked||'none yet'}.`}])}catch(e){l.advice='Advice failed: '+e.message}draw()}
+ try{l.advice=await ai([{text:`Give short, practical styling advice (under 80 words, plain text) for this outfit: ${l.pick.map(say).join(', ')}. Occasion ${l.occ}, ${S.weather.temp}°C, ${S.weather.sky}. My other available clothes: ${S.items.filter(i=>!held(i)&&!l.pick.includes(i)).map(say).join('; ')||'none'}. ${SUBTLE.includes(l.occ)?'This place calls for a subtle, modest, decent look: nothing flashy. ':''}STRICT RULE: mention only clothes from these two lists. Never suggest buying or adding any other clothing, shoes or accessories. If nothing else I own would help, just explain how to wear this outfit (tuck, roll, button, layer what is listed). Outfits I liked before: ${liked||'none yet'}.`}])}catch(e){l.advice='Advice failed: '+e.message}draw()}
 function wear(pick,occ,key){S.log.push({at:Date.now(),date:today(),ok:true,key,ids:pick.map(i=>i.id),occ,f:feats(pick,occ,S.weather.temp)});
  pick.forEach(i=>{if(!['footwear','accessory'].includes(role(i.type)))i.pending=true})}
 const logRow=l=>`<div class="row">${l.ids.map(byId).filter(Boolean).map(i=>`<img src="${i.img}" alt="${i.type}" width="40" height="52">`).join('')}<span class="mute">${l.date}, ${l.occ}</span><select data-r="${l.at}" aria-label="Rating"><option value="">Rate</option>${[1,2,3,4,5].map(n=>`<option value="${n}"${l.rating===n?' selected':''}>${n} of 5</option>`).join('')}</select></div>`;
 
 /* Taste model: logistic regression, retrained from your whole history each time. */
 function feats(items,occ,temp){const f=[],band=Math.floor(temp/5);
- items.forEach(i=>[i.type,i.color,i.material,i.pattern].forEach(v=>f.push(v,occ+'|'+v,band+'|'+v)));
+ items.forEach(i=>[i.type,i.color,i.material,i.pattern,i.fit,i.style].filter(Boolean).forEach(v=>f.push(v,occ+'|'+v,band+'|'+v)));
  const c=items.filter(i=>role(i.type)!=='accessory').map(i=>i.color);
  c.forEach((a,n)=>c.slice(n+1).forEach(b=>f.push('pair|'+[a,b].sort().join('+'))));return f}
 function train(){const w={},data=S.log.map(l=>({f:l.f,y:l.rating?(l.rating-1)/4:l.ok?1:0}));
@@ -112,6 +125,14 @@ function suggest(occ,skip){settle();const {temp,sky}=S.weather,w=train();
    if(sky==='rainy'&&['suede','canvas'].includes(i.material))score-=.5;
    if(occ==='formal'&&['t-shirt','shorts','joggers','hoodie'].includes(i.type))score-=.8;
    if(occ!=='formal'&&i.type==='tie'&&occ!=='office')score-=.5});
+  pick.forEach(i=>{const st=i.style;if(temp>=28&&i.type==='sweatshirt')score-=.6;
+   if(occ==='formal'&&(st==='casual'||st==='sporty'||['track pants','cargo pants','slippers'].includes(i.type)))score-=.6;
+   if(occ==='office'&&(st==='sporty'||i.type==='slippers'))score-=.5;
+   if(occ==='sport'&&st==='sporty'||occ==='office'&&st==='smart casual'||occ==='festive'&&st==='ethnic')score+=.3});
+  pick.forEach(i=>{if(SUBTLE.includes(occ)){if(loud(i))score-=.9;else if(i.pattern==='solid')score+=.1;
+     if(['shorts','tank top','jersey','track pants'].includes(i.type))score-=.9}
+   if(occ==='interview'&&(['t-shirt','hoodie','sweatshirt','joggers','slippers'].includes(i.type)||i.style==='sporty'))score-=.8;
+   if(['temple visit','family function'].includes(occ)&&i.style==='ethnic')score+=.3});
   const repeat=worn.has(key);if(repeat)score-=10;
   if(!best||score>best.score)best={pick,key,score,repeat,occ}}
  return best||{error:'No other combination is available. Add more clothes or do laundry.'}}
@@ -121,30 +142,35 @@ function verdict(ok){const items=look.pick;
  else{S.log.push({at:Date.now(),date:today(),ok,key:look.key,ids:items.map(i=>i.id),occ:look.occ,f:feats(items,look.occ,S.weather.temp)});look=suggest(look.occ,look.key);note='Noted. Here is another.'}
  save()}
 
-const card=(i,extra='')=>`<figure><img src="${i.img}" alt="${i.color} ${i.type}"><figcaption>${esc(i.color)} ${esc(i.type)}${extra}</figcaption></figure>`;
+const card=(i,extra='')=>`<figure><img src="${i.img}" alt="${label(i)}"><figcaption>${label(i)}<br><small class="mute">${esc(info(i))}</small>${extra}</figcaption></figure>`;
+const chips=(title,k,a,v)=>`<p class="q">${title}</p><div class="pickers">${a.map(x=>`<button data-k="${k}" data-v="${x}" class="${x===v?'on':''}" aria-pressed="${x===v}">${k==='color'?`<i style="background:rgb(${COLORS[x]})"></i>`:''}${k==='cat'?CATS[x]:x}</button>`).join('')}</div>`;
+function form(d){const c=role(d.type),worn=['top','bottom','outer'].includes(c);
+ return`<div class="grid">${card(d)}</div>`+chips('What is it?','cat',Object.keys(CATS),c)+chips('Type','type',TYPES[c],d.type)+chips('Colour','color',FIELDS.color,d.color)+chips('Material','material',MATERIALS,d.material)+chips('Design','pattern',PATTERNS,d.pattern)+(worn?chips('Fit','fit',FITS,d.fit):'')+chips('Surface','finish',FINISH,d.finish)+chips('Where would you wear it?','style',STYLES,d.style)+`<label>Name it (optional)<input data-d="name" maxlength="40" placeholder="Black cargo with side pockets" value="${esc(d.name||'')}"></label><button class="go" data-a="add">Save item</button>`}
 const views={
 today(){const ask=S.items.filter(i=>i.pending),wash=S.items.filter(i=>i.dirty&&!i.ready).length;
- let h=`<h1>Today’s drip</h1><div class="row"><label>Temperature °C<input id="temp" type="number" inputmode="decimal" value="${S.weather.temp}"></label><label>Sky<select id="sky">${opts(['sunny','cloudy','rainy'],S.weather.sky)}</select></label><label>Occasion<select id="occ">${opts(OCC,look?.occ)}</select></label></div><button class="go" data-a="suggest">Suggest an outfit</button>`;
+ let h=`<h1>Today’s drip</h1><div class="row"><label>Temperature °C<input id="temp" type="number" inputmode="decimal" value="${S.weather.temp}"></label><label>Sky<select id="sky">${opts(['sunny','cloudy','rainy'],S.weather.sky)}</select></label><label>Where to?<select id="occ">${opts(OCC,look?.occ)}</select></label></div><button data-a="weather">Use my local weather</button> <button class="go" data-a="suggest">Suggest an outfit</button>`;
  if(look?.error)h+=`<p>${look.error}</p>`;
- else if(look)h+=`<h2>${look.repeat?'Worn since your last laundry, but nothing new is left':'Try this'}</h2><div class="grid">${look.pick.map(i=>card(i)).join('')}</div><div class="row"><button class="go" data-a="yes">Accept</button><button class="alt" data-a="no">Reject</button></div>`+(pref('gkey')?`<button data-a="advise">Styling advice</button><p class="advice">${esc(look.advice||'')}</p>`:'<p class="mute">Add an AI key under Stats for styling advice.</p>');
+ else if(look)h+=`<h2>${look.repeat?'Worn since your last laundry, but nothing new is left':'Try this'}</h2><div class="grid">${look.pick.map(i=>card(i)).join('')}</div>${SUBTLE.includes(look.occ)&&look.pick.some(loud)?'<p class="mute">This includes something bright or busy. I could not build a quieter set from your available clothes.</p>':''}<div class="row"><button class="go" data-a="yes">Accept</button><button class="alt" data-a="no">Reject</button></div>`+(pref('gkey')?`<button class="wide" data-a="advise">Styling advice</button><p class="advice">${esc(look.advice||'')}</p>`:'<p class="mute">For styling advice, add an AI key in Stats, then Settings.</p>')+'<button class="wide" data-a="fav">Save outfit</button>';
  if(ask.length)h+=`<h2>Did these go into the laundry?</h2>`+ask.map(i=>`<div class="row"><img src="${i.img}" alt="" width="44" height="56"><span>${i.color} ${i.type}</span><button data-a="in" data-id="${i.id}">Yes</button><button data-a="out" data-id="${i.id}">No</button></div>`).join('');
  return h+`<h2>Laundry</h2><p class="mute">In the basket: ${wash}</p><button data-a="wash">${confirmWash?'Tap again to confirm':'Laundry day today'}</button>`},
 closet(){const d=draft;
- return`<h1>My clothes</h1><label class="pick">Take or choose a photo<input id="photo" type="file" accept="image/*"></label>`+(d?`<div class="grid">${card(d)}</div>${[['type',Object.values(TYPES).flat()],['color',Object.keys(COLORS)],['material',MATERIALS],['pattern',PATTERNS]].map(([k,a])=>`<label>${k[0].toUpperCase()+k.slice(1)}<select data-d="${k}">${opts(a,d[k])}</select></label>`).join('')}<button class="go" data-a="add">Save item</button>`:'')+`<h2>${S.items.length} items</h2><div class="grid">${S.items.map(i=>card(i,`${held(i)?' (laundry)':''}<br><button data-a="del" data-id="${i.id}">${i.sure?'Tap to delete':'Delete'}</button>`)).join('')}</div>`},
+ return`<h1>My clothes</h1><label class="pick">Take or choose a photo<input id="photo" type="file" accept="image/*"></label>`+(d?form(d):'')+`<h2>${S.items.length} items</h2><div class="chips">${['all',...Object.keys(TYPES)].map(c=>`<button data-c="${c}" class="${cat===c?'on':''}">${CATS[c]||'All'}</button>`).join('')}</div><div class="grid">${S.items.filter(i=>cat==='all'||role(i.type)===cat).map(i=>card(i,`${held(i)?' (laundry)':''}<br><button data-a="edit" data-id="${i.id}">Edit</button><button data-a="del" data-id="${i.id}">${i.sure?'Tap to delete':'Delete'}</button>`)).join('')}</div>`},
 studio(){const chosen=S.items.filter(i=>sel.has(i.id)),w=train();
- const tile=(i,a)=>`<figure class="${sel.has(i.id)?'on':''}">${`<img src="${i.img}" alt="">`}<figcaption>${i.color} ${i.type}<button data-a="${a}" data-id="${i.id}">${sel.has(i.id)?'Remove':'Add'}</button></figcaption></figure>`;
+ const tile=(i,a)=>`<figure class="${sel.has(i.id)?'on':''}">${`<img src="${i.img}" alt="">`}<figcaption>${label(i)}<br><small class="mute">${esc(info(i))}</small><button data-a="${a}" data-id="${i.id}">${sel.has(i.id)?'Remove':'Add'}</button></figcaption></figure>`;
  let pairs='';if(chosen.length===1){const a=chosen[0];const best=S.items.filter(i=>role(i.type)!==role(a.type)&&!held(i)).map(i=>[prob(w,feats([a,i],'casual',S.weather.temp)),i]).sort((x,y)=>y[0]-x[0]).slice(0,4);
   pairs='<h2>Goes well with</h2><div class="grid">'+best.map(x=>tile(x[1],'pick')).join('')+'</div>'}
- return`<h1>Outfit studio</h1>`+(chosen.length>1?`<label>Occasion<select id="socc">${opts(OCC)}</select></label><button class="go" data-a="wear">Wear this today</button>`:'<p class="mute">Add one item to see pairings, or two or more to make an outfit.</p>')+pairs+`<h2>All clothes</h2><div class="grid">${S.items.filter(i=>!held(i)).map(i=>tile(i,'pick')).join('')}</div>`},
+ return`<h1>Outfit studio</h1>`+(chosen.length>1?`<label>Occasion<select id="socc">${opts(OCC)}</select></label><button class="go" data-a="wear">Wear this today</button>`:'<p class="mute">Add one item to see pairings, or two or more to make an outfit.</p>')+pairs+((S.favs||[]).length?'<h2>Saved outfits</h2>'+S.favs.map((f,n)=>`<div class="row">${f.ids.map(byId).filter(Boolean).map(i=>`<img src="${i.img}" alt="${i.color} ${i.type}" width="40" height="52">`).join('')}<span class="mute">${f.occ}</span><button data-a="wfav" data-n="${n}">Wear</button><button data-a="dfav" data-n="${n}">Remove</button></div>`).join(''):'')+`<h2>All clothes</h2><div class="grid">${S.items.filter(i=>!held(i)).map(i=>tile(i,'pick')).join('')}</div>`},
 history(){const [y,m]=month.split('-').map(Number),ok=S.log.filter(l=>l.ok);let c='<span></span>'.repeat(new Date(y,m-1,1).getDay());
  for(let n=1;n<=new Date(y,m,0).getDate();n++){const d=month+'-'+String(n).padStart(2,'0'),l=ok.find(x=>x.date===d),i=l&&l.ids.map(byId).find(Boolean);c+=`<button class="${d===day?'on':''}" data-day="${d}">${n}${i?`<img src="${i.img}" alt="">`:''}</button>`}
  return`<h1>History</h1><div class="row"><button data-m="-1">Previous</button><span style="text-align:center">${new Date(y,m-1,1).toLocaleDateString('en',{month:'long',year:'numeric'})}</span><button data-m="1">Next</button></div><div class="cal">${['S','M','T','W','T','F','S'].map(x=>`<span class="mute">${x}</span>`).join('')}${c}</div><h2>${day}</h2>`+(ok.filter(l=>l.date===day).map(logRow).join('')||'<p class="mute">Nothing worn this day.</p>')},
 stats(){const ok=S.log.filter(l=>l.ok),count={};ok.forEach(l=>l.ids.forEach(id=>{const i=byId(id);if(i)count[i.color]=(count[i.color]||0)+1}));
  const max=Math.max(1,...Object.values(count));
- return`<h1>Your style</h1><p>${S.log.length} choices, ${ok.length} accepted (${S.log.length?Math.round(ok.length/S.log.length*100):0}%).</p><h2>Colors you wear</h2>`+(Object.entries(count).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`<div>${c}: ${n}<div class="bar" style="width:${n/max*100}%"></div></div>`).join('')||'<p class="mute">Accept an outfit to see this.</p>')+`<h2>AI settings</h2><label>Gemini API key<input id="gkey" type="password" value="${esc(pref('gkey'))}"></label><label>Model<input id="gmodel" value="${esc(pref('gmodel','gemini-3.8-flash'))}"></label><p class="mute">With a key, new photos and outfit descriptions are sent to Google.</p>`}};
+ const used=new Set(ok.flatMap(l=>l.ids)),idle=S.items.filter(i=>!used.has(i.id));
+ return`<div class="head"><h1>Your style</h1><button data-t="settings">Settings</button></div><div class="tiles"><div><b>${S.items.length}</b>items</div><div><b>${ok.length}</b>outfits worn</div><div><b>${S.log.length?Math.round(ok.length/S.log.length*100):0}%</b>accepted</div></div><h2>Colors you wear</h2>`+(Object.entries(count).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`<div>${c}: ${n}<div class="bar" style="width:${n/max*100}%"></div></div>`).join('')||'<p class="mute">Accept an outfit to see this.</p>')+(idle.length?`<h2>Not worn yet</h2><div class="grid">${idle.map(i=>card(i)).join('')}</div>`:'')},
+settings(){return`<div class="head"><h1>Settings</h1><button data-t="stats">Done</button></div><h2>AI settings</h2><label>Gemini API key<input id="gkey" type="password" value="${esc(pref('gkey'))}"></label><label>Model<input id="gmodel" value="${esc(pref('gmodel','gemini-3.8-flash'))}"></label><p class="mute">With a key, new photos and outfit descriptions are sent to Google.</p>`}};
 
 function draw(){settle();$('#app').innerHTML=(note?`<p role="status">${note}</p>`:'')+views[tab]();
- $('#nav').innerHTML=[['today','Today','M12 3v2M12 19v2M3 12h2M19 12h2M6 6l1 1M17 17l1 1M6 18l1-1M17 7l1-1M12 8a4 4 0 100 8 4 4 0 000-8'],['closet','Clothes','M12 8V7a2 2 0 10-2-2M12 8l9 7v2H3v-2z'],['studio','Studio','M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16 13v7M13 16h7'],['history','History','M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'],['stats','Stats','M5 20v-8M12 20V4M19 20v-11']].map(([k,n,d])=>`<button data-t="${k}" class="${tab===k?'on':''}"${tab===k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${n}</button>`).join('')}
+ $('#nav').innerHTML=[['today','Today','M12 3v2M12 19v2M3 12h2M19 12h2M6 6l1 1M17 17l1 1M6 18l1-1M17 7l1-1M12 8a4 4 0 100 8 4 4 0 000-8'],['closet','Clothes','M12 8V7a2 2 0 10-2-2M12 8l9 7v2H3v-2z'],['studio','Studio','M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16 13v7M13 16h7'],['history','History','M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'],['stats','Stats','M5 20v-8M12 20V4M19 20v-11']].map(([k,n,d])=>`<button data-t="${k}" class="${tab===k||k==='stats'&&tab==='settings'?'on':''}"${tab===k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${n}</button>`).join('')}
 
 function readPhoto(file){const img=new Image(),url=URL.createObjectURL(file);
  img.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,600/Math.max(img.width,img.height));c.width=img.width*s;c.height=img.height*s;
@@ -155,27 +181,40 @@ function readPhoto(file){const img=new Image(),url=URL.createObjectURL(file);
   draft={img:c.toDataURL('image/jpeg',.75),type:'shirt',color:Object.keys(COLORS).sort((a,b)=>dist(a)-dist(b))[0],material:'cotton',pattern:'solid'};note='Check the details, then save.';draw();if(pref('gkey'))tag(draft)};
  img.onerror=()=>{note='That file could not be opened. Try a JPG or PNG photo.';draw()};img.src=url}
 
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const {a,t,id,m,day:picked}=b.dataset;note='';
+function weather(){note='Getting your weather…';draw();
+ const fail=()=>{note='Could not get the weather. Type it in instead.';draw()};
+ if(!navigator.geolocation)return fail();
+ navigator.geolocation.getCurrentPosition(async p=>{try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.coords.latitude.toFixed(2)}&longitude=${p.coords.longitude.toFixed(2)}&current=temperature_2m,precipitation,cloud_cover`);
+  const w=(await r.json()).current;S.weather={temp:Math.round(w.temperature_2m),sky:w.precipitation>0?'rainy':w.cloud_cover>50?'cloudy':'sunny'};look=null;note='Weather updated.';save();draw()}catch(e){fail()}},fail,{timeout:10000})}
+
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const {a,t,id,m,day:picked,c,n,k,v}=b.dataset;note='';
+ if(k){if(k==='cat'){if(role(draft.type)!==v)draft.type=TYPES[v][0]}else draft[k]=v;return draw()}
+ if(c){cat=c;return draw()}
  if(picked){day=picked;return draw()}
  if(m){const [y,mo]=month.split('-').map(Number);month=new Date(y,mo-1+ +m,1).toLocaleDateString('en-CA').slice(0,7);return draw()}
  if(t){tab=t;scrollTo(0,0)}else{const i=id&&byId(id);
   if(a!=='wash')confirmWash=false;
   if(a==='suggest')look=suggest($('#occ').value);
   if(a==='advise')return advise(look);
+  if(a==='weather')return weather();
+  if(a==='fav'){S.favs=S.favs||[];const ids=look.pick.map(x=>x.id);if(!S.favs.some(f=>f.ids.join()===ids.join()))S.favs.push({ids,occ:look.occ});note='Saved. Find it in Studio.';save()}
+  if(a==='dfav'){S.favs.splice(+n,1);save()}
+  if(a==='wfav'){const f=S.favs[+n],pick=f.ids.map(byId).filter(Boolean);if(!pick.length||pick.some(held))note='Some of these are in the laundry or deleted.';else{wear(pick,f.occ,core(pick));note='Saved to History.';save()}}
   if(a==='pick')sel.has(id)?sel.delete(id):sel.add(id);
   if(a==='wear'){const pick=S.items.filter(x=>sel.has(x.id)&&!held(x));wear(pick,$('#socc').value,core(pick));sel.clear();note='Saved to History.';save()}
   if(a==='yes')verdict(true);if(a==='no')verdict(false);
   if(a==='in'){i.pending=false;i.dirty=true;i.ready=null;save()}
   if(a==='out'){i.pending=false;save()}
   if(a==='wash'){if(!confirmWash)confirmWash=true;else{confirmWash=false;S.items.forEach(x=>{if(x.dirty&&!x.ready)x.ready=today(1)});S.lastWash=Date.now();note='Done. Washed clothes return tomorrow.';save()}}
-  if(a==='add'){S.items.push({...draft,id:Date.now().toString(36)});draft=null;note='Saved.';save()}
+  if(a==='edit'){draft={...i};delete draft.sure;scrollTo(0,0)}
+  if(a==='add'){const at=S.items.findIndex(x=>x.id===draft.id);if(at<0)S.items.push({...draft,id:Date.now().toString(36)});else S.items[at]=draft;draft=null;look=null;note='Saved.';save()}
   if(a==='del'){if(!i.sure){S.items.forEach(x=>delete x.sure);i.sure=true}else{S.items=S.items.filter(x=>x!==i);sel.delete(id);look=null;save()}}}
  draw()});
 document.addEventListener('change',e=>{const el=e.target;
  if(el.id==='photo'&&el.files[0])readPhoto(el.files[0]);
  if(el.id==='temp'||el.id==='sky'){if(el.value!==''){S.weather[el.id]=el.id==='temp'?+el.value:el.value;save()}}
  if(el.id==='gkey'||el.id==='gmodel')localStorage.setItem(el.id,el.value.trim());
- if(el.dataset.d){draft[el.dataset.d]=el.value;draw()}
+ if(el.dataset.d)draft[el.dataset.d]=el.value.trim();
  if(el.dataset.r){S.log.find(l=>l.at==el.dataset.r).rating=+el.value||null;save()}});
 
 (async()=>{try{db=await open_();S=await load()||S;canSave=true;navigator.storage?.persist?.()}catch(e){note='Saved data could not be read, so changes will not be saved. Close and reopen the page.'}draw()})();
