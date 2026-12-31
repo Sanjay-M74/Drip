@@ -103,8 +103,8 @@ async function tag(d){const id=d.id;if(reading.has(id))return;reading.add(id);no
 async function advise(l){l.advice='Thinking…';draw();
  const say=i=>`${i.color} ${i.pattern} ${i.material} ${i.type}`;
  const liked=S.log.filter(x=>x.ok).slice(-8).map(x=>x.ids.map(byId).filter(Boolean).map(say).join(' + ')).join('; ');
- try{l.advice=await ai([{text:`Give short, practical menswear styling advice (under 80 words, plain text) for: ${l.pick.map(say).join(', ')}. Mention only clothes from this outfit or my other available clothes (${S.items.filter(i=>!held(i)&&!l.pick.includes(i)).map(say).join('; ')||'none'}). Never suggest items I do not own. Occasion ${l.occ}, ${S.weather.temp}°C, ${S.weather.sky}. What you know about me: ${P().memory||'nothing yet'}. Never suggest: ${(P().avoid||[]).join(', ')||'nothing listed'}. Outfits I liked before: ${liked||'none yet'}. Styling knowledge: ${tips()}.`}])}catch(e){l.advice='Advice failed: '+e.message}draw()}
-function wear(pick,occ,key){S.log.push({at:Date.now(),date:today(),ok:true,key,ids:pick.map(i=>i.id),occ,f:feats(pick,occ,S.weather.temp)});
+ try{l.advice=await ai([{text:STYLE+`Give short, practical menswear styling advice (under 80 words, plain text) for: ${l.pick.map(say).join(', ')}. Mention only clothes from this outfit or my other available clothes (${S.items.filter(i=>!held(i)&&!l.pick.includes(i)).map(say).join('; ')||'none'}). Never suggest items I do not own. Occasion ${l.occ}, ${S.weather.temp}°C, ${S.weather.sky}. What you know about me: ${P().memory||'nothing yet'}. Never suggest: ${(P().avoid||[]).join(', ')||'nothing listed'}. Outfits I liked before: ${liked||'none yet'}. Styling knowledge: ${tips()}.`}])}catch(e){l.advice='Advice failed: '+e.message}draw()}
+function wear(pick,occ,key){S.log.push({at:Date.now(),date:today(),wx:`${S.weather.temp}°C, ${S.weather.humid}% humidity`,ok:true,key,ids:pick.map(i=>i.id),occ,f:feats(pick,occ,S.weather.temp)});
  pick.forEach(i=>{if(!['footwear','accessory'].includes(role(i.type)))i.pending=true})}
 const logRow=l=>`<div class="row">${l.ids.map(byId).filter(Boolean).map(i=>`<img src="${i.img}" alt="${i.type}" width="40" height="52">`).join('')}<span class="mute">${l.date}, ${nice(l.occ)}</span><select data-r="${l.at}" aria-label="Rating"><option value="">Rate</option>${[1,2,3,4,5].map(n=>`<option value="${n}"${l.rating===n?' selected':''}>${n} of 5</option>`).join('')}</select></div>`;
 
@@ -158,7 +158,7 @@ function accessories(free,base,occ,temp,w){const out=[],smart=occ==='formal'||oc
   if(best)out.push(best.i)});return out}
 function reasons(pick,temp){const why=harmony(pick).why,airy=[...new Set(pick.filter(i=>['top','bottom'].includes(role(i.type))&&AIRY.includes(i.material)).map(i=>i.material))];
  if(temp>=28&&airy.length)why.push(airy.join(' and ')+' breathes in this heat');return why.length?'Why: '+why.join(' · '):''}
-function suggest(occ,skip){settle();const {temp,sky}=S.weather,w=train();
+function suggest(occ,skip){settle();const alts=new Set();const {temp,sky}=S.weather,w=train();
  const free=S.items.filter(i=>!held(i)),of=r=>free.filter(i=>role(i.type)===r);
  if(!of('top').length||!of('bottom').length)return{error:'You need at least one available top and one bottom. Add clothes or check your laundry.'};
  const worn=new Set(S.log.filter(l=>l.ok&&l.at>(S.lastWash||0)).map(l=>l.key)),no=new Set(S.log.filter(l=>!l.ok&&l.date===today()).map(l=>l.key));
@@ -168,15 +168,15 @@ function suggest(occ,skip){settle();const {temp,sky}=S.weather,w=train();
  /* every combination is checked; only a very large wardrobe is sampled */
  const total=slots.reduce((n,x)=>n*x.length,1),runs=Math.min(total,4000);let best=null;
  for(let n=0;n<runs;n++){let k=n;const pick=slots.map(x=>{if(total>runs)return x[Math.random()*x.length|0];const i=x[k%x.length];k=k/x.length|0;return i});
-  const key=core(pick);if(key===skip)continue;const repeat=worn.has(key);
+  const key=core(pick);if(key===skip||no.has(key))continue;alts.add(key);const repeat=worn.has(key);
   const score=prob(w,feats(pick,occ,temp))+harmony(pick).score+rules(pick,occ,temp,sky)+extra(pick,temp)+Math.random()*.2-(repeat?10:0)-(no.has(key)?1:0);
   if(!best||score>best.score)best={pick,key,score,repeat,occ}}
- if(!best)return{error:'No other combination is available. Add more clothes or do laundry.'};
+ if(!best)return{error:endWhy(no.size)};if(alts.size<2)best.end='This is the last option. '+endWhy(no.size);
  best.pick=[...best.pick,...accessories(free,best.pick,occ,temp,w)];best.why=reasons(best.pick,temp);return best}
 
 function verdict(ok){const items=look.pick;
- if(ok){wear(items,look.occ,look.key);look=null;note='Saved. Rate it in History after you wear it.'}
- else{S.log.push({at:Date.now(),date:today(),ok,key:look.key,ids:items.map(i=>i.id),occ:look.occ,f:feats(items,look.occ,S.weather.temp)});look=suggest(look.occ,look.key);note='Noted. Here is another.'}
+ if(ok){wear(items,look.occ,look.key);S.log[S.log.length-1].app=true;look=null;note='Saved. Rate it in History after you wear it.'}
+ else{S.log.push({at:Date.now(),date:today(),ok,key:look.key,ids:items.map(i=>i.id),occ:look.occ,f:feats(items,look.occ,S.weather.temp)});look=suggest(look.occ,look.key);S.log[S.log.length-1].app=true;note=look.error?'Noted':'Noted. Here is another.'}
  save()}
 
 const card=(i,extra='')=>`<figure><img src="${i.img}" alt="${i.color} ${i.type}"><figcaption>${esc(i.color)} ${esc(i.type)}${extra}</figcaption></figure>`;
@@ -184,7 +184,7 @@ const views={
 today(){const ask=S.items.filter(i=>i.pending),wash=S.items.filter(i=>i.dirty&&!i.ready).length;
  let h=`<h1>Sanjay’s Drip</h1><div class="row"><label>Occasion<select id="occ">${occOpts(occPick||look?.occ)}</select></label></div><button class="go" data-a="suggest">Suggest an outfit</button>`;
  if(look?.error)h+=`<p>${look.error}</p>`;
- else if(look)h+=`<h2>${look.repeat?'Worn since your last laundry, but nothing new is left':'Try this'}</h2><div class="grid">${look.pick.map(i=>card(i)).join('')}</div>${look.why?`<p class="mute">${esc(look.why)}</p>`:''}<div class="row"><button class="go" data-a="yes">Accept</button><button class="alt" data-a="no">Reject</button></div>`+(pref('gkey')?`<button data-a="advise">Styling advice</button><p class="advice">${esc(look.advice||'')}</p>`:'<p class="mute">Add an AI key in your profile (top right of Stats) for styling advice.</p>');
+ else if(look)h+=`<h2>${look.repeat?'Worn since your last laundry, but nothing new is left':'Try this'}</h2><div class="grid">${look.pick.map(i=>card(i)).join('')}</div>${look.why?`<p class="mute">${esc(look.why)}</p>`:''}${look.end?`<p class="mute">${esc(look.end)}</p>`:''}<div class="row"><button class="go" data-a="yes">Accept</button><button class="alt" data-a="no">Reject</button></div>`+(pref('gkey')?`<button data-a="advise">Styling advice</button><p class="advice">${esc(look.advice||'')}</p>`:'<p class="mute">Add an AI key in your profile (top right of Stats) for styling advice.</p>');
  if(ask.length)h+=`<h2>Did these go into the laundry?</h2>`+ask.map(i=>`<div class="row"><img src="${i.img}" alt="" width="44" height="56"><span>${i.color} ${i.type}</span><button data-a="in" data-id="${i.id}">Yes</button><button data-a="out" data-id="${i.id}">No</button></div>`).join('');
  return h+`<h2>Laundry</h2><p class="mute">In the basket: ${wash}</p>${S.items.some(i=>i.dirty&&i.ready)?`<p class="mute">Washing: ${S.items.filter(i=>i.dirty&&i.ready).map(i=>i.color+' '+i.type).join(', ')}</p><button data-a="washed">Laundry done</button>`:'<button data-a="wash">Laundry day</button>'}`},
 closet(){const d=draft;
@@ -199,7 +199,7 @@ history(){const [y,m]=month.split('-').map(Number),ok=S.log.filter(l=>l.ok);let 
  return`<h1>History</h1><div class="row"><button data-m="-1">Previous</button><span style="text-align:center">${new Date(y,m-1,1).toLocaleDateString('en',{month:'long',year:'numeric'})}</span><button data-m="1">Next</button></div><div class="cal">${['S','M','T','W','T','F','S'].map(x=>`<span class="mute">${x}</span>`).join('')}${c}</div><h2>${day}</h2>`+(ok.filter(l=>l.date===day).map(logRow).join('')||'<p class="mute">Nothing worn this day.</p>')},
 stats(){const ok=S.log.filter(l=>l.ok),count={};ok.forEach(l=>l.ids.forEach(id=>{const i=byId(id);if(i)count[i.color]=(count[i.color]||0)+1}));
  const max=Math.max(1,...Object.values(count));
- return`<h1>Your style</h1><p>${S.log.length} choices, ${ok.length} accepted (${S.log.length?Math.round(ok.length/S.log.length*100):0}%).</p><h2>Colors you wear</h2>`+(Object.entries(count).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`<div>${c}: ${n}<div class="bar" style="width:${n/max*100}%"></div></div>`).join('')||'<p class="mute">Accept an outfit to see this.</p>')+`<h2>AI settings</h2><label>AI key (free OpenRouter key, or Gemini)<input id="gkey" type="password" value="${esc(pref('gkey'))}"></label><label>Model (only for Gemini keys)<input id="gmodel" value="${esc(pref('gmodel','gemini-3.8-flash'))}"></label>`}};
+ return`<h1>Your style</h1><p>${tally()}</p><h2>AI settings</h2><label>AI key (free OpenRouter key, or Gemini)<input id="gkey" type="password" value="${esc(pref('gkey'))}"></label><label>Model (only for Gemini keys)<input id="gmodel" value="${esc(pref('gmodel','gemini-3.8-flash'))}"></label>`}};
 
 function draw(){settle();watchWash();$('#app').innerHTML=(note?`<p role="status">${note.replace(/\.$/,'')}</p>`:'')+views[tab]();
  $('#nav').innerHTML=[['today','Today','M12 3v2M12 19v2M3 12h2M19 12h2M6 6l1 1M17 17l1 1M6 18l1-1M17 7l1-1M12 8a4 4 0 100 8 4 4 0 000-8'],['closet','Clothes','M12 8V7a2 2 0 10-2-2M12 8l9 7v2H3v-2z'],['studio','Studio','M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16 13v7M13 16h7'],['shop','Shop','M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2'],['stats','Stats','M5 20v-8M12 20V4M19 20v-11']].map(([k,n,d])=>`<button data-t="${k}" class="${tab===k?'on':''}"${tab===k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${n}</button>`).join('')}
@@ -297,7 +297,7 @@ async function hear(text){const low=text.toLowerCase(),types=Object.values(TYPES
 
 const stats0=views.stats;views.stats=()=>{const days=[...Array(7)].map((_,n)=>today(n-6)),ok=S.log.filter(l=>l.ok),wk=ok.filter(l=>days.includes(l.date)),r=ok.filter(l=>l.rating);
  const v=[new Set(wk.map(l=>l.date)).size/7,r.length?r.reduce((a,l)=>a+l.rating,0)/r.length/5:0,ok.length?r.length/ok.length:0],col=['#7aa7d9','#b98a96','#8dbfc4'],name=['Days logged','Comfort','Feedback given'];
- return`<h1>Summary</h1><div class="fit"><svg viewBox="0 0 120 120" aria-hidden="true">${v.map((x,n)=>{const R=52-n*14,C=2*Math.PI*R;return`<circle cx="60" cy="60" r="${R}" fill="none" stroke="${col[n]}" stroke-width="11" opacity=".22"/><circle cx="60" cy="60" r="${R}" fill="none" stroke="${col[n]}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C*x} ${C}"/>`}).join('')}</svg><div>${v.map((x,n)=>`<div style="color:${col[n]}">${name[n]}<br><b>${Math.round(x*100)}%</b></div>`).join('')}</div></div><h2>This week</h2><div class="week">${days.map(d=>`<div><i style="height:${Math.min(3,wk.filter(l=>l.date===d).length)*22+3}px"></i>${'SMTWTFS'[new Date(d+'T12:00').getDay()]}</div>`).join('')}</div>
+ return`<h1>Summary</h1><div class="fit"><svg viewBox="0 0 120 120" aria-hidden="true">${v.map((x,n)=>{const R=52-n*14,C=2*Math.PI*R;return`<circle cx="60" cy="60" r="${R}" fill="none" stroke="${col[n]}" stroke-width="11" opacity=".22"/><circle cx="60" cy="60" r="${R}" fill="none" stroke="${col[n]}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C*x} ${C}"/>`}).join('')}</svg><div>${v.map((x,n)=>`<div style="color:${col[n]}">${name[n]}<br><b>${Math.round(x*100)}%</b></div>`).join('')}</div></div>
 <h2>Your stylist</h2><textarea id="msg" rows="2" placeholder="I’d like to explore formal wear for a while"></textarea><button class="go" data-x="say">Send</button>${reply?`<p class="advice">${esc(reply)}</p>`:'<p class="hint">Want to explore another kind of clothing? Tell me here.</p>'}
 <h2>Worth buying next</h2>${shop()}
 <h2>Skin tone</h2><p class="mute">${P().tone?'Saved: '+P().tone+'. ':''}Photograph your inner wrist in daylight, filling the frame. The photo is not saved.</p><label class="pick">Check my skin tone<input id="skin" type="file" accept="image/*"></label>`+stats0().replace('<h1>Your style</h1>','<h2>All time</h2>')};
@@ -305,7 +305,7 @@ const stats0=views.stats;views.stats=()=>{const days=[...Array(7)].map((_,n)=>to
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const {x,v,at,a}=b.dataset;
  if(a==='add'){note='Clothing saved';scrollTo(0,0);draw()}
  if(x==='filt')filt=v;if(x==='wx'){refreshWeather();return}if(x==='say'){const t=$('#msg')?.value.trim()||b.dataset.text;if(t)hear(t);return}
- if(x==='felt'){const l=S.log.find(q=>q.at==at);l.rating=+v;l.ids.map(byId).filter(Boolean).forEach(i=>i.comfort=Math.round((com(i)*2+ +v)/3));note='Thanks, noted.';save()}
+ if(x==='felt'){const l=S.log.find(q=>q.at==at);l.rating=+v;l.ids.map(byId).filter(Boolean).forEach(i=>i.comfort=Math.round((com(i)*2+ +v)/3));note='Thanks, noted.';tell={at:l.at};save()}
  if(x)draw()});
 /* read the message before the redraw clears it */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-x=say]');if(b)b.dataset.text=$('#msg').value.trim()},true);
@@ -435,7 +435,7 @@ let learning=false,learnFailed=false,learnTimer=0;
 async function learn(asked){if(learning)return;learning=true;const was=P().stale;P().stale=false;
  const say=i=>`${i.color} ${i.pattern} ${i.material} ${i.type}${i.fit?', '+i.fit:''}, comfort ${i.comfort||3}/5${i.seen?', '+i.seen:''}`;
  const hist=S.log.slice(-30).map(l=>`${l.ok?'liked':'rejected'}${l.rating?' '+l.rating+'/5':''} for ${l.occ}: ${l.ids.map(byId).filter(Boolean).map(i=>i.color+' '+i.type).join(' + ')}`).join('; ');
- try{P().memory=(await ai([{text:`Write a profile of a man's clothing taste, comfort needs, current situation and plans, under 250 words, plain text, only from this evidence. Current profile (may include his own edits): ${P().memory||'none'}. His clothes: ${S.items.map(say).join(' | ')}. Outfit choices: ${hist||'none'}. Favourite outfits: ${(S.favs||[]).map(f=>f.occ+': '+f.ids.map(byId).filter(Boolean).map(say).join(' + ')).join('; ')||'none'}. Chat with his stylist, oldest first (learn only from what Me says or agrees to; Stylist lines are context): ${(S.chat||[]).filter(m=>!m.old).slice(-200).map(m=>(m.me?'Me: ':'Stylist: ')+m.t).join(' | ')||(P().notes||[]).join(' | ')||'none'}. Include his current life situation and future plans as he described them, newest taking priority. Skin tone: ${P().tone||'unknown'}. Fit: ${P().fit||'unknown'}.`}])).trim();P().learned=today();learnFailed=false;save();if(asked)note='Style memory updated'}catch(e){learnFailed=true;P().stale=was;if(asked)note='Could not learn: '+esc(e.message)}learning=false;redraw()}
+ try{P().memory=(await ai([{text:`Write a profile of a man's clothing taste, comfort needs, current situation and plans, under 250 words, plain text, only from this evidence. Current profile (may include his own edits): ${P().memory||'none'}. His clothes: ${S.items.map(say).join(' | ')}. Outfit choices: ${hist||'none'}. Favourite outfits: ${(S.favs||[]).map(f=>f.occ+': '+f.ids.map(byId).filter(Boolean).map(say).join(' + ')).join('; ')||'none'}. His outfit feedback: ${diary()}. Chat with his stylist, oldest first (learn only from what Me says or agrees to; Stylist lines are context): ${(S.chat||[]).filter(m=>!m.old).slice(-200).map(m=>(m.me?'Me: ':'Stylist: ')+m.t).join(' | ')||(P().notes||[]).join(' | ')||'none'}. Include his current life situation and future plans as he described them, newest taking priority. Skin tone: ${P().tone||'unknown'}. Fit: ${P().fit||'unknown'}.`}])).trim();P().learned=today();learnFailed=false;save();if(asked)note='Style memory updated'}catch(e){learnFailed=true;P().stale=was;if(asked)note='Could not learn: '+esc(e.message)}learning=false;redraw()}
 /* several clothes saved in a row make one request */
 function relearn(){P().stale=true;save();clearTimeout(learnTimer);learnTimer=pref('gkey')?setTimeout(()=>{learnTimer=0;learn()},20000):0}
 const memDraw=draw;draw=function(){memDraw();if(canSave&&pref('gkey')&&S.items.length&&!learnFailed&&!learnTimer&&(P().stale||P().learned!==today()))learn()};
@@ -532,15 +532,15 @@ async function restore(f){try{const z=await unzip(await f.arrayBuffer()),root=Ob
  const items=d.items.filter(i=>isId(i.id)&&role(i.type)&&z[`${base}photos/${i.id}.jpg`]).map(i=>({id:i.id,img:toURL(z[`${base}photos/${i.id}.jpg`]),type:i.type,color:Object.hasOwn(COLORS,i.color)?i.color:'grey',material:keep(i.material,MATERIALS,'other'),pattern:keep(i.pattern,PATTERNS,'solid'),
   fit:keep(i.fit,['loose','regular','slim']),vibe:keep(i.vibe,['sporty','minimal','classic','street','festive']),seen:str(i.seen,120),comfort:keep(i.comfort,[1,2,3,4,5],3),pending:!!i.pending,dirty:!!i.dirty,ready:toReady(i.ready,+d.lastWash),mine:strs(i.mine),needsAI:!!i.needsAI}));
  if(!confirm(`Replace what is on this phone with ${items.length} items from the backup of ${str(d.saved,10)}?`))return;
- const log=(d.log||[]).filter(l=>Number.isFinite(l.at)&&isDay(l.date)&&typeof l.occ==='string').map(l=>({at:l.at,date:l.date,ok:!!l.ok,occ:l.occ,key:str(l.key),ids:strs(l.ids).filter(isId),f:strs(l.f),rating:keep(l.rating,[1,2,3,4,5],null)}));
+ const log=(d.log||[]).filter(l=>Number.isFinite(l.at)&&isDay(l.date)&&typeof l.occ==='string').map(l=>({at:l.at,date:l.date,ok:!!l.ok,occ:l.occ,key:str(l.key),ids:strs(l.ids).filter(isId),f:strs(l.f),rating:keep(l.rating,[1,2,3,4,5],null),app:!!l.app,note:str(l.note,2000),wx:str(l.wx,60)}));
  const p=d.profile||{},profile={memory:str(p.memory),look:str(p.look),notes:strs(p.notes).slice(-20),like:list(p.like||[]),avoid:list(p.avoid||[]),want:list(p.want||[]),learned:isDay(p.learned)?p.learned:'',
   tone:keep(p.tone,['light','medium','deep']),fit:keep(p.fit,['Regular fit','Relaxed fit','Slim fit','Oversized']),gone:strs(p.gone),area:{locality:str(p.area?.locality,60),city:str(p.area?.city,60)},bought:strs(p.bought).slice(-100),stores:strs(p.stores).filter(x=>/^[a-z0-9.-]+\.[a-z]{2,}$/.test(x)),
   body:Object.keys(z).filter(n=>n.startsWith(base+'body/')).sort().slice(0,4).map(n=>toURL(z[n]))};
  if(Array.isArray(p.loc)&&p.loc.length===2&&p.loc.every(Number.isFinite))profile.loc=p.loc;
  const know={pairs:{},tips:[],turn:+d.know?.turn||0,date:''};Object.entries(d.know?.pairs||{}).forEach(([k,w])=>{const[a,b]=k.split('+');if(Object.hasOwn(COLORS,a)&&Object.hasOwn(COLORS,b)&&Number.isFinite(w))know.pairs[k]=Math.max(-1,Math.min(1,w))});
  know.tips=(d.know?.tips||[]).slice(-200).map(t=>({t:str(t.t,200),date:str(t.date,10),how:str(t.how,20),source:{title:str(t.source?.title,200),url:/^https:\/\//.test(t.source?.url)?t.source.url:''}}));
- const favs=(d.favs||[]).map(x=>({ids:strs(x.ids).filter(isId),occ:OCC.includes(x.occ)?x.occ:'casual',f:strs(x.f)}));
- S={...S,chat:(d.chat||[]).map(m=>({me:!!m.me,t:str(m.t,20000),old:!!m.old})),favs,items,log,profile,know,lastWash:+d.lastWash||0,backupAt:Date.now()};draft=null;look=null;sel.clear();deals=null;dmsg='';save();note='Backup restored';draw()
+ const favs=(d.favs||[]).map(x=>({ids:strs(x.ids).filter(isId),occ:OCC.includes(x.occ)?x.occ:'casual',wx:str(x.wx,20),f:strs(x.f)}));
+ S={...S,chat:(d.chat||[]).map(m=>({me:!!m.me,t:str(m.t,20000),old:!!m.old,at:+m.at||0})),favs,items,log,profile,know,lastWash:+d.lastWash||0,backupAt:Date.now()};draft=null;look=null;sel.clear();deals=null;dmsg='';save();note='Backup restored';draw()
  }catch(e){note='Could not restore: '+esc(e.message);draw()}}
 
 const knowToday=views.today;views.today=()=>knowToday()+(S.items.length&&Date.now()-(S.backupAt||0)>7*864e5?'<p class="mute">Your clothes are stored only on this phone and have no recent backup.</p><button data-x="backup">Back up now</button>':'');
@@ -569,7 +569,7 @@ if(canSave)draw();
 </script>
 <script>
 const favKey=ids=>[...ids].sort().join();
-const favBtn=(from,ids,occ)=>{const on=(S.favs||[]).some(f=>favKey(f.ids)===favKey(ids)&&f.occ===occ);return`<button class="wide" data-x="fav" data-from="${from}" aria-pressed="${on}">${on?'Favourited':'Favourite'}</button>`};
+const favBtn=(from,ids,occ)=>{const on=(S.favs||[]).some(f=>favKey(f.ids)===favKey(ids)&&f.occ===occ);return`<button class="wide" data-x="fav" data-from="${from}" aria-pressed="${on}">${on?'★ Paired':'☆ Pair'}</button>`};
 const todayAll=views.today;views.today=()=>{let h=todayAll();if(look?.pick)h=h.replace('data-a="no">Reject</button></div>',m=>m+favBtn('today',look.pick.map(i=>i.id),look.occ));return h+laundry};
 const studioAll=views.studio;views.studio=()=>studioAll().replace('data-a="wear">Wear this today</button>',m=>m+favBtn('studio',[...sel],sPick||'casual'));
 const closetPrev=views.closet;views.closet=()=>{const h=closetPrev().replace(laundry,''),list=(S.favs||[]).map((f,n)=>`<div class="row">${f.ids.map(byId).filter(Boolean).map(i=>`<img src="${i.img}" alt="${i.color} ${i.type}" width="40" height="52">`).join('')}<span class="mute">${nice(f.occ)}</span><button data-x="favwear" data-n="${n}">Wear</button><button data-x="favdel" data-n="${n}" aria-label="Remove favourite">✕</button></div>`).join('');
@@ -578,7 +578,7 @@ document.addEventListener('change',e=>{if(e.target.id==='socc')draw()});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const {x,n,from}=b.dataset;
  if(x==='fav'){const ids=from==='today'?look.pick.map(i=>i.id):[...sel],occ=from==='today'?look.occ:sPick||'casual';S.favs=S.favs||[];
   const at=S.favs.findIndex(f=>favKey(f.ids)===favKey(ids)&&f.occ===occ);
-  if(at<0){S.favs.push({ids,occ,f:feats(ids.map(byId).filter(Boolean),occ,S.weather.temp)});note='Added to favourites.'}else{S.favs.splice(at,1);note='Removed from favourites.'}relearn();draw()}
+  if(at<0){S.favs.push({ids,occ,wx:wxWord(),f:feats(ids.map(byId).filter(Boolean),occ,S.weather.temp)});note='Added to favourites.'}else{S.favs.splice(at,1);note='Removed from favourites.'}relearn();draw()}
  if(x==='favdel'){S.favs.splice(+n,1);save();draw()}
  if(x==='favwear'){const f=S.favs[+n],pick=f.ids.map(byId).filter(Boolean);if(!pick.length||pick.some(held))note='Some of these are in the laundry or deleted.';else{wear(pick,f.occ,core(pick));look=null;note='Saved to History.';save()}draw()}});
 if(canSave)draw();
@@ -713,20 +713,26 @@ function paint(){panel.hidden=!sheet;document.body.style.overflow=sheet?'hidden'
  const head=t=>`<header>${t}<button data-x="shut">Close</button></header>`,unused=0;
  if(sheet==='chat'){const c=S.chat||[];
   const box=$('#say'),typed=box?.value||'',had=box&&document.activeElement===box;
-  panel.innerHTML=head('Your Stylist')+`<div id="msgs"><div class="bub">Hi Sanjay, what would you like to wear or explore?</div>${c.map(m=>`<div class="bub${m.me?' me':''}">${esc(m.t)}</div>`).join('')}${thinking?'<div class="bub mute">Typing…</div>':''}${chatError?`<div class="bub mute">${esc(chatError)}</div>`:''}</div><div class="bar2"><textarea id="say" rows="1" placeholder="Message your stylist" aria-label="Message your stylist"></textarea><button class="send" data-x="sendchat" aria-label="Send">${PLANE}</button></div>`;
+  panel.innerHTML=head('Your Stylist')+`<div id="msgs"><div class="bub">Hi Sanjay, what would you like to wear or explore?</div>${c.map((m,n)=>stamp(m,c[n-1])+`<div class="bub${m.me?' me':''}">${esc(m.t)}</div>`).join('')}${thinking?'<div class="bub mute">Typing…</div>':''}${chatError?`<div class="bub mute">${esc(chatError)}</div>`:''}</div><div class="bar2"><textarea id="say" rows="1" placeholder="Message your stylist" aria-label="Message your stylist"></textarea><button class="send" data-x="sendchat" aria-label="Send">${PLANE}</button></div>`;
   $('#say').value=typed;if(had)$('#say').focus();$('#msgs').scrollTop=1e6}
- else panel.innerHTML=head('Favourite Outfits')+`<div id="msgs">${(S.favs||[]).map((f,n)=>`<section class="fav"><b>${esc(nice(f.occ))}</b><div>${f.ids.map(byId).filter(Boolean).map(i=>`<img src="${i.img}" alt="${esc(i.color+' '+i.type)}">`).join('')}</div><div class="two"><button data-x="favwear" data-n="${n}">Wear</button><button data-x="favdel" data-n="${n}">Remove</button></div></section>`).join('')||'<p class="mute">No favourites yet. Tap Favourite on an outfit to save it here.</p>'}</div>`}
+ else panel.innerHTML=head('Favourite Outfits')+`<div id="msgs">${(S.favs||[]).map((f,n)=>`<section class="fav"><b>${esc(nice(f.occ))}${f.wx?' · '+esc(f.wx):''}</b><div class="pairpic">${f.ids.map(byId).filter(Boolean).map(i=>`<img src="${i.img}" alt="${esc(i.color+' '+i.type)}">`).join('')}</div><div class="two"><button data-x="favwear" data-n="${n}">Wear</button><button data-x="favdel" data-n="${n}">Remove</button></div></section>`).join('')||'<p class="mute">No favourites yet. Tap ☆ Pair on an outfit to save it here.</p>'}</div>`}
 const show=()=>{paint();draw()};
 hear=chat;
-async function chat(text){S.chat=[...(S.chat||[]),{me:true,t:text}];P().notes=[...(P().notes||[]),text].slice(-20);parse(text);sync();chatError='';
- if(!pref('gkey')){S.chat.push({me:false,t:'Noted. Add your AI key in Stats so I can chat with you.'});save();return show()}
+/* shown only when the AI fails to answer; sits above the full chat */
+function retry(){document.getElementById('retry')?.remove();const d=document.body.appendChild(document.createElement('div'));d.id='retry';d.setAttribute('role','alert');d.textContent='Try sending it again';
+ d.style.cssText='position:fixed;z-index:40;left:50%;top:calc(env(safe-area-inset-top,0px) + 64px);transform:translateX(-50%);white-space:nowrap;background:#1b2633;color:#e4eefa;border:1px solid #2f4560;border-radius:12px;padding:12px 18px;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.6);pointer-events:none';setTimeout(()=>d.remove(),4000)}
+async function chat(text){S.chat=[...(S.chat||[]),{me:true,t:text,at:Date.now()}];P().notes=[...(P().notes||[]),text].slice(-20);parse(text);sync();chatError='';
+ if(!pref('gkey')){S.chat.push({me:false,t:'Noted. Add your AI key in Stats so I can chat with you.',at:Date.now()});save();return show()}
  thinking=true;show();
+ const mine=S.chat.at(-1);
  try{const talk=S.chat.filter(m=>!m.old).slice(-40).map(m=>(m.me?'Me: ':'Stylist: ')+m.t).join('\n');
-  const out=await ai([{text:`You are my clothing stylist in an ongoing chat. I am a man in Chennai, ${feel()}. My clothes: ${S.items.map(i=>i.color+' '+i.material+' '+i.type).join(', ')||'none yet'}. When building outfits use only these. What you know about me: ${P().memory||'nothing yet'}. Style knowledge: ${tips()}.\nConversation so far:\n${talk}\nReply to my last message as the next turn. Continue the same topic, use my earlier answers, do not greet again or start over. Under 70 words, plain text. Ask a question only if you truly need the answer.`}]);
-  S.chat.push({me:false,t:out.trim()});save();relearn()}catch(e){chatError='Could not reply: '+e.message;save()}
+  const req=ai([{text:STYLE+`You are my clothing stylist in an ongoing chat. I am a man in Chennai, ${feel()}. My clothes: ${S.items.map(i=>i.color+' '+i.material+' '+i.type).join(', ')||'none yet'}. When building outfits use only these. What you know about me: ${P().memory||'nothing yet'}. My outfit feedback: ${diary()}. Style knowledge: ${tips()}.\nConversation so far:\n${talk}\nReply to my last message as the next turn. Continue the same topic, use my earlier answers, do not greet again or start over. Under 70 words, plain text. Ask a question only if you truly need the answer.`}]);
+  const out=await Promise.race([req,new Promise(ok=>setTimeout(ok,12e4))]);
+  const add=(t,late)=>{S.chat.push({me:false,t:t.trim(),at:Date.now(),late});if(Date.now()-mine.at>=119e3)full()};
+  if(out===undefined)req.then(t=>{add(t,true);save();relearn();show()}).catch(()=>{if(S.chat.at(-1)===mine)retry()});else add(out);save();relearn()}catch(e){save();retry()}
  thinking=false;show()}
 const PLANE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg>';
-const studioChat=views.studio;views.studio=()=>studioChat().replace(stylist(),()=>{const c=S.chat||[],last=c.filter(m=>!m.me).pop(),say=thinking?'Typing…':chatError||(c.length&&!c[c.length-1].me?last.t:'');
+const studioChat=views.studio;views.studio=()=>studioChat().replace(stylist(),()=>{const say=replyText();
  return`<h2>Your Stylist</h2><div class="ask"><textarea id="msg" rows="1" placeholder="Message your stylist" aria-label="Message your stylist"></textarea><button data-x="say" aria-label="Send">${PLANE}</button></div>${say?`<p class="advice">${esc(say)}</p>`:''}<button class="wide" data-x="chat">View Full Chat</button>`});
 const closetChat=views.closet;views.closet=()=>closetChat().replace(/<h2>Favourite outfits<\/h2>[\s\S]*?(?=<h2>\d+ items)/,()=>`<button class="wide" data-x="favs">Favourite Outfits</button>`).replace(/<button data-x="filt" data-v="all"[^>]*>All<\/button>/,'');
 const todayPair=views.today;views.today=()=>todayPair().replace(/(<button class="wide" data-x="fav"[^>]*>[^<]*<\/button>)(<button data-a="advise">[^<]*<\/button>)?/,(m,a,b)=>`<div class="row pair">${a}${b||''}</div>`);
@@ -749,3 +755,52 @@ if(canSave)draw();
 #app .ask button{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:40px;height:40px;min-height:0;padding:0;margin:0;border:0;border-radius:50%;background:#8fb4dc;display:flex;align-items:center;justify-content:center}
 .ask svg{width:20px;height:20px;fill:#0b0f14;display:block;transform:translateX(2px)}
 </style>
+<style>.stamp{align-self:center;font-size:12px;opacity:.6;margin:6px 0}
+.fav div.pairpic{justify-content:center;gap:0;padding:12px 0}.fav .pairpic img{width:120px;height:156px;border:3px solid #fff;border-radius:8px;transform:rotate(-5deg)}.fav .pairpic img+img{margin-left:-30px;transform:rotate(5deg)}
+button:active{transform:scale(.97)}#app .ask button:active{transform:translateY(-50%) scale(.94)}</style>
+<script>
+var tell=null;
+/* a reply stays under the Studio box for 2 minutes, or longer while an answer is being typed; it is always in the full chat */
+const HOLD=12e4;let errorAt=0,gone=0,tapped=0;
+function replyAt(){const end=(S.chat||[]).at(-1);return chatError?errorAt:end&&!end.me?end.at:0}
+/* in use: something typed, or the box was tapped moments ago and is still open */
+function busy(){const b=$('#msg');return !!b&&(!!b.value.trim()||(document.activeElement===b&&Date.now()-tapped<15000))}
+function replyText(){if(thinking)return 'Typing…';const at=replyAt();if(!at||at===gone)return '';
+ if(Date.now()-at>=HOLD&&!(busy()&&$('#app .ask ~ p.advice'))){gone=at;return ''}
+ return chatError||S.chat.at(-1).t}
+function full(){const box=$('#msg'),text=box?.value||'';if(box)box.value='';gone=replyAt();document.querySelector('#app .ask ~ p.advice')?.remove();
+ sheet='chat';fit();paint();const say=$('#say');if(text)say.value=text;say.focus()}
+function clearReply(){if(replyText()){if(!sheet&&busy()&&Date.now()-replyAt()>=HOLD)full();return}chatError='';document.querySelector('#app .ask ~ p.advice')?.remove()}
+document.addEventListener('focusin',e=>{if(e.target.id==='msg')tapped=Date.now()});
+document.addEventListener('input',e=>{if(e.target.id==='msg'){tapped=Date.now();clearReply()}});
+setInterval(clearReply,1000);
+/* delete goes back to normal after 5 idle seconds, on a timer and on a clock check */
+let armedAt=0;
+function resetDelete(){clearTimeout(armTimer);armed=null;document.querySelectorAll('[data-a=del]').forEach(b=>b.textContent='Delete')}
+document.addEventListener('click',e=>{if(e.target.closest('[data-a=del]'))armedAt=Date.now();else if(armed)resetDelete()},true);
+setInterval(()=>{if(armed&&Date.now()-armedAt>=5000)resetDelete()},500);
+const STYLE='Your priority is picking my outfit and getting me completely and well dressed: top, bottom, footwear, accessories and finishing touches. Always factor in my comfort and the weather too, but as secondary to the outfit: say briefly why the pick will feel right, without letting that lead the answer. ';
+function endWhy(n){const free=r=>S.items.filter(i=>role(i.type)===r&&!held(i)).length,away=S.items.filter(held).length;
+return `No more options: you have ${free('top')} top(s) and ${free('bottom')} bottom(s) available${n?`, and rejected ${n} pairing(s) today`:''}${away?`; ${away} item(s) are in the laundry or waiting`:''}. Add clothes or finish laundry for more.`}
+function tally(){const a=S.log.filter(l=>l.app),own=S.log.filter(l=>l.ok&&!l.app).length;return `${a.length?`App suggestions: ${a.filter(l=>l.ok).length} of ${a.length} accepted. `:''}${own} outfit(s) worn from your own picks or earlier records.`}
+function diary(){return S.log.filter(l=>l.note).slice(-30).map(l=>`${l.date}, ${l.occ}, ${l.wx||''}, ${l.ids.map(byId).filter(Boolean).map(i=>i.color+' '+i.material+' '+i.type).join(' + ')}: ${l.note}`).join(' | ')||'none yet'}
+function wxWord(){const w=S.weather;return w.sky==='rainy'?'Rainy':w.temp>=34?'Hot':w.humid>=75?'Humid':w.wind>=15?'Breezy':w.sky==='cloudy'?'Cloudy':'Sunny'}
+function stamp(m,prev){if(!m.at||(prev&&prev.at&&m.at-prev.at<3e5))return '';return `<div class="stamp">${new Date(m.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true})}</div>`}
+const tellView=views.today;
+views.today=()=>{const h=tellView();if(!tell)return h;
+const box=tell.open?`<p>Pros and cons: how did the shirt feel (fabric, fit, comfort), and how did the whole outfit work for this occasion?</p><div class="ask"><textarea id="tell" rows="2" placeholder="Soft, but tight at the arms" aria-label="Outfit feedback"></textarea><button data-x="tellsend" aria-label="Send">${PLANE}</button></div>`
+:`<p>Want to say more about how it felt?</p><div class="row"><button class="go" data-x="tellyes">Yes</button><button class="alt" data-x="tellno">No</button></div>`;
+return h.replace('</h1>',()=>'</h1>'+box)};
+document.addEventListener('click',e=>{const x=e.target.closest('button')?.dataset.x;
+if(x==='tellyes'){tell.open=true;draw()}
+if(x==='tellno'){tell=null;draw()}
+if(x==='tellsend'){const t=$('#tell').value.trim(),l=tell&&S.log.find(q=>q.at===tell.at);if(!t||!l)return;l.note=t.slice(0,2000);tell=null;note='Saved. I will use this next time';save();relearn();draw()}});
+/* never swap the screen out from under a finger: that loses the tap */
+let pressing=false,due=false;const liveDraw=draw;
+draw=function(){if(pressing){due=true;return}const v=$('#tell')?.value;liveDraw();if(v&&$('#tell'))$('#tell').value=v};
+const lift=()=>setTimeout(()=>{pressing=false;if(due){due=false;draw()}},60);
+document.addEventListener('pointerdown',e=>{if(e.target.closest('button'))pressing=true},true);
+document.addEventListener('click',()=>{pressing=false;due=false},true);
+['pointerup','pointercancel'].forEach(n=>document.addEventListener(n,lift,true));
+if(canSave)draw();
+</script>
