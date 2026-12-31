@@ -734,7 +734,7 @@ async function chat(text){S.chat=[...(S.chat||[]),{me:true,t:text,at:Date.now()}
 const PLANE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg>';
 const studioChat=views.studio;views.studio=()=>studioChat().replace(stylist(),()=>{const say=replyText();
  return`<h2>Your Stylist</h2><div class="ask"><textarea id="msg" rows="1" placeholder="Message your stylist" aria-label="Message your stylist"></textarea><button data-x="say" aria-label="Send">${PLANE}</button></div>${say?`<p class="advice">${esc(say)}</p>`:''}<button class="wide" data-x="chat">View Full Chat</button>`});
-const closetChat=views.closet;views.closet=()=>closetChat().replace(/<h2>Favourite outfits<\/h2>[\s\S]*?(?=<h2>\d+ items)/,()=>`<button class="wide" data-x="favs">Favourite Outfits</button>`).replace(/<button data-x="filt" data-v="all"[^>]*>All<\/button>/,'');
+const closetChat=views.closet;views.closet=()=>closetChat().replace(/<h2>Favourite outfits<\/h2>[\s\S]*?(?=<h2>\d+ items)/,()=>`<button class="wide" data-x="favs">★ Favourite Pairs</button>`).replace(/<button data-x="filt" data-v="all"[^>]*>All<\/button>/,'');
 const todayPair=views.today;views.today=()=>todayPair().replace(/(<button class="wide" data-x="fav"[^>]*>[^<]*<\/button>)(<button data-a="advise">[^<]*<\/button>)?/,(m,a,b)=>`<div class="row pair">${a}${b||''}</div>`);
 panel.addEventListener('pointerdown',e=>{if(e.target.closest('.send'))e.preventDefault()});
 /* grows the message box on browsers without field-sizing */
