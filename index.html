@@ -339,7 +339,8 @@ const darkDraw=draw;draw=function(){darkDraw();$('#app h1')?.insertAdjacentHTML(
 .body3{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.body3 img{width:100%;aspect-ratio:1/2;object-fit:cover;border-radius:10px}
 </style>
 <script>
-let shops=null,finding='';
+let shops=null,finding='',shopAt=0,dealAt=0;
+const turn=(list,at,n)=>list.length<=n?list:[...Array(n)].map((_,i)=>list[(at+i)%list.length]);
 const cut=(h,a,b)=>{const i=h.indexOf(a),j=b?h.indexOf(b):h.length;return i<0?'':h.slice(i,j<0?h.length:j)};
 const oldToday=views.today,oldCloset=views.closet,oldStudio=views.studio,oldHistory=views.history,oldSum=views.stats;
 let laundry='';
@@ -349,7 +350,7 @@ views.today=()=>{let h=oldToday().replace(/<p><b>.*?data-x="wx">Refresh<\/button
  return h.replace('</h1>','</h1>'+card)};
 views.closet=()=>{views.today();return oldCloset()+laundry};
 views.studio=()=>oldStudio()+oldHistory().replace('<h1>History</h1>','<h2>History</h2>');
-views.shop=()=>`<h1>Shop</h1>`+cut(oldSum(),'<h2>Your stylist</h2>','<h2>Skin tone</h2>')+`<h2>Clothing shops within 25 km</h2><button data-x="near">${shops?'Search again':'Find shops near me'}</button><p class="mute">${finding||'Uses your location rounded to about 1 km. Shop list from OpenStreetMap; stock is not shown.'}</p>`+(shops||[]).map(x=>`<p class="wx"><b>${esc(x.name)}</b> · ${x.km.toFixed(1)} km<br><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.name)}%20${x.lat},${x.lon}">Photos and directions</a></p>`).join('');
+views.shop=()=>`<h1>Shop</h1>`+cut(oldSum(),'<h2>Your stylist</h2>','<h2>Skin tone</h2>')+`<h2>Clothing shops within 25 km</h2><p class="mute">${finding||'Uses your location rounded to about 1 km. Shop list from OpenStreetMap; stock is not shown.'}</p>`+turn(shops||[],shopAt,5).map(x=>`<p class="wx"><b>${esc(x.name)}</b> · ${x.km.toFixed(1)} km<br><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.name)}%20${x.lat},${x.lon}">Photos and directions</a></p>`).join('')+`<button data-x="near" class="wide">${shops?.length?'Show more shops':'Find shops near me'}</button>`;
 views.stats=()=>{const h=oldSum(),b=P().body||[];
  return cut(h,'<h1>','<h2>Your stylist</h2>')+`<h2>My fit</h2><p class="mute">Full-length photos in fitted clothes: front, back and both sides. Saved on this phone.</p><div class="body3">${b.map((x,n)=>`<img src="${x}" alt="Body photo ${n+1}">`).join('')}</div>${b.length<4?'<label class="pick">Add a full-length photo<input id="body" type="file" accept="image/*"></label>':''}${b.length?'<button data-x="clear">Remove photos</button>':''}<label>Preferred fit<select id="fit">${opts(['Regular fit','Relaxed fit','Slim fit','Oversized'],P().fit)}</select></label>${b.length&&pref('gkey')?'<button class="go" data-x="look">Send photos to AI for fit advice</button>':''}<p class="advice">${esc(P().look||'')}</p>`+cut(h,'<h2>Skin tone</h2>')};
 async function near(){finding='Finding shops…';draw();
@@ -357,10 +358,10 @@ async function near(){finding='Finding shops…';draw();
  if(pos){P().loc=[+pos.latitude.toFixed(2),+pos.longitude.toFixed(2)];save()}
  const [la,lo]=P().loc||[13.08,80.27],R=Math.PI/180;
  try{const j=await(await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:`[out:json][timeout:25];nwr["shop"="clothes"]["name"](around:25000,${la},${lo});out center;`})})).json();
-  shops=j.elements.map(e=>{const lat=e.lat??e.center.lat,lon=e.lon??e.center.lon;return{skip:/women|children/.test(e.tags.clothes||'')||/women|ladies|bridal|saree|kids|boutique|lingerie/i.test(e.tags.name),name:e.tags.name,lat,lon,km:Math.hypot(lat-la,(lon-lo)*Math.cos(la*R))*111}}).filter(x=>x.km<=25&&!x.skip).sort((a,b)=>a.km-b.km).slice(0,25);
+  shops=j.elements.map(e=>{const lat=e.lat??e.center.lat,lon=e.lon??e.center.lon;return{skip:/women|children/.test(e.tags.clothes||'')||/women|ladies|bridal|saree|kids|boutique|lingerie/i.test(e.tags.name),name:e.tags.name,lat,lon,km:Math.hypot(lat-la,(lon-lo)*Math.cos(la*R))*111}}).filter(x=>x.km<=25&&!x.skip).sort((a,b)=>a.km-b.km).slice(0,60);shopAt=0;
   finding=pos?'Nearest first.':'Location not shared, so this is around central Chennai.'}catch(e){finding='The shop search did not respond. Try again in a minute.'}draw()}
 document.addEventListener('click',async e=>{const x=e.target.closest('button')?.dataset.x;
- if(x==='near')near();
+ if(x==='near'){if(shops?.length>5){shopAt+=5;note='Showing more shops.';draw()}else near()}
  if(x==='clear'){P().body=[];P().look='';save();draw()}
  if(x==='look'){P().look='Looking…';draw();try{P().look=await ai([{text:'These are full-length photos of me in clothes, shared so you can advise on fit. In under 100 words, respectfully suggest menswear cuts, fits and breathable fabrics for hot humid Chennai. Comfort first. Do not comment on weight or attractiveness.'},...P().body.map(u=>({inline_data:{mime_type:'image/jpeg',data:u.split(',')[1]}}))])}catch(err){P().look='AI failed: '+err.message}save();draw()}});
 document.addEventListener('change',e=>{const el=e.target;
@@ -383,14 +384,14 @@ async function latest(){dmsg='Loading the latest from online stores…';draw();
    if(avoided(q.title+' '+q.product_type+' '+q.tags)||!v||!q.images[0]||!want.some(t=>isType(t,q.title+' '+q.product_type)))return null;
    if(/\b(women|womens|woman|ladies|girls?|kids|boys)\b/i.test(text+' '+q.handle))return null;
    const src=q.images[0].src;
-   return{d,title:q.title,price:v.price,img:src+(src.includes('?')?'&':'?')+'width=400',url:`https://${d}/products/${encodeURIComponent(q.handle)}`,match:+fab.test(text+' '+q.body_html)+(picks.some(b=>isType(b.type,q.title+' '+q.product_type)&&new RegExp('\\b'+b.color+'\\b','i').test(q.title))?2:0)}}).filter(Boolean).sort((a,b)=>b.match-a.match).slice(0,4)}));
+   return{d,title:q.title,price:v.price,img:src+(src.includes('?')?'&':'?')+'width=400',url:`https://${d}/products/${encodeURIComponent(q.handle)}`,match:+fab.test(text+' '+q.body_html)+(picks.some(b=>isType(b.type,q.title+' '+q.product_type)&&new RegExp('\\b'+b.color+'\\b','i').test(q.title))?2:0)}}).filter(Boolean).sort((a,b)=>b.match-a.match).slice(0,40)}));
  const ok=got.filter(g=>g.status==='fulfilled');
- deals=ok.flatMap(g=>g.value).sort((a,b)=>b.match-a.match);
+ deals=[...Array(40)].flatMap((_,n)=>ok.map(g=>g.value[n]).filter(Boolean));dealAt=0;if(!deals.length)note=ok.length?'No matching products found.':'No store answered. Check your internet and try again.';
  dmsg=!ok.length?'No store answered. Check your internet and try again.':deals.length?`From ${ok.length} of ${got.length} stores. Check delivery to your pincode on the store’s page.`:'No matches in the latest items. Try another interest in the message box.';draw()}
 const shop0=views.shop;views.shop=()=>{if(deals===null&&!dmsg){dmsg='Loading…';setTimeout(latest)}
- const grid=`<div class="grid">${(deals||[]).map(x=>`<figure><a target="_blank" rel="noopener" href="${esc(x.url)}"><img src="${esc(x.img)}" alt="${esc(x.title)}" loading="lazy"><span><i>${esc(x.title)}</i><b>₹${Math.round(x.price)}</b><small>${esc(x.d)}</small></span></a></figure>`).join('')}</div><button data-x="latest">Refresh products</button><label>Add another store’s website<input id="store" placeholder="storename.com" autocapitalize="off"></label><h2>Search bigger sites</h2>`;
+ const grid=`<div class="grid">${turn(deals||[],dealAt,8).map(x=>`<figure><a target="_blank" rel="noopener" href="${esc(x.url)}"><img src="${esc(x.img)}" alt="${esc(x.title)}" loading="lazy"><span><i>${esc(x.title)}</i><b>₹${Math.round(x.price)}</b><small>${esc(x.d)}</small></span></a></figure>`).join('')}</div><button data-x="latest">Refresh products</button><label>Add another store’s website<input id="store" placeholder="storename.com" autocapitalize="off"></label><h2>Search bigger sites</h2>`;
  return shop0().replace('<h2>Worth buying next</h2>','<h2>Worth buying next</h2>'+grid).replace('Clothing shops within 25 km','Visit in person, within 25 km')};
-document.addEventListener('click',e=>{if(e.target.closest('[data-x=latest]'))latest()});
+document.addEventListener('click',e=>{if(!e.target.closest('[data-x=latest]'))return;if(deals?.length>8){dealAt+=8;note='Showing new products.'}else{note='Looking for products…';latest()}draw()});
 document.addEventListener('change',e=>{const el=e.target;
  if(el.id==='who'){P().who=el.value;save();latest()}
  if(el.id==='store'){const d=el.value.trim().toLowerCase().replace(/^https?:\/\//,'').split('/')[0];if(/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)){P().stores=[...new Set([...(P().stores||[]),d])];save();latest()}}});
@@ -631,4 +632,9 @@ if(canSave)draw();
 .buy{margin:0;background:var(--card);border-radius:12px;padding:10px;font-size:13px;line-height:1.3}
 .buy b{display:block;font-weight:600;margin-bottom:3px}.buy span{display:block;font-size:11px;line-height:1.35}
 .buy:last-child:nth-child(odd){grid-column:1/-1}
+</style>
+<style>
+[data-x=latest]{margin:20px 0 8px!important}
+[data-x=near]{margin:12px 0}
+[role=status]{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);left:16px;right:16px;width:fit-content;max-width:calc(100% - 32px);margin:0 auto;padding:10px 18px;background:#1b2633;color:#e4eefa;border:1px solid #2f4560;border-radius:12px;font-size:14px;font-weight:500;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.6);pointer-events:none}
 </style>
