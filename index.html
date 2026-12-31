@@ -534,7 +534,7 @@ async function restore(f){try{const z=await unzip(await f.arrayBuffer()),root=Ob
  if(!confirm(`Replace what is on this phone with ${items.length} items from the backup of ${str(d.saved,10)}?`))return;
  const log=(d.log||[]).filter(l=>Number.isFinite(l.at)&&isDay(l.date)&&typeof l.occ==='string').map(l=>({at:l.at,date:l.date,ok:!!l.ok,occ:l.occ,key:str(l.key),ids:strs(l.ids).filter(isId),f:strs(l.f),rating:keep(l.rating,[1,2,3,4,5],null)}));
  const p=d.profile||{},profile={memory:str(p.memory),look:str(p.look),notes:strs(p.notes).slice(-20),like:list(p.like||[]),avoid:list(p.avoid||[]),want:list(p.want||[]),learned:isDay(p.learned)?p.learned:'',
-  tone:keep(p.tone,['light','medium','deep']),fit:keep(p.fit,['Regular fit','Relaxed fit','Slim fit','Oversized']),gone:strs(p.gone),area:{locality:str(p.area?.locality,60),city:str(p.area?.city,60)},stores:strs(p.stores).filter(x=>/^[a-z0-9.-]+\.[a-z]{2,}$/.test(x)),
+  tone:keep(p.tone,['light','medium','deep']),fit:keep(p.fit,['Regular fit','Relaxed fit','Slim fit','Oversized']),gone:strs(p.gone),area:{locality:str(p.area?.locality,60),city:str(p.area?.city,60)},bought:strs(p.bought).slice(-100),stores:strs(p.stores).filter(x=>/^[a-z0-9.-]+\.[a-z]{2,}$/.test(x)),
   body:Object.keys(z).filter(n=>n.startsWith(base+'body/')).sort().slice(0,4).map(n=>toURL(z[n]))};
  if(Array.isArray(p.loc)&&p.loc.length===2&&p.loc.every(Number.isFinite))profile.loc=p.loc;
  const know={pairs:{},tips:[],turn:+d.know?.turn||0,date:''};Object.entries(d.know?.pairs||{}).forEach(([k,w])=>{const[a,b]=k.split('+');if(Object.hasOwn(COLORS,a)&&Object.hasOwn(COLORS,b)&&Number.isFinite(w))know.pairs[k]=Math.max(-1,Math.min(1,w))});
@@ -670,3 +670,21 @@ if(canSave)draw();
 #app h2{font-size:19px!important;font-weight:600!important;line-height:1.3;letter-spacing:0;margin:26px 0 10px!important}
 .buys{margin-bottom:0}
 </style>
+<style>
+.buy{position:relative;padding-right:36px}
+.buy button{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:34px;height:44px;min-height:0;padding:0;background:none;border:0}
+.buy button::before{content:"";display:block;width:18px;height:18px;margin:auto;border-radius:50%;border:2px solid var(--accent)}
+</style>
+<script>
+/* mark a suggestion as bought and the next one takes its place */
+STAPLES.push(['jeans','navy','denim','a dependable partner for tees and shirts'],['polo','maroon','cotton','neat enough for friends and family visits'],['t-shirt','white','cotton','layers under anything'],['pants','olive','cotton','an easy change from dark bottoms'],['shirt','olive','cotton','relaxed colour that suits casual days'],['pants','grey','cotton','works for office and dinners'],['t-shirt','black','cotton','sharp with light bottoms'],['polo','navy','cotton','smart without feeling stiff'],['shorts','beige','cotton','light and simple for hot days'],['sandals','brown','leather','handy for temple and quick trips'],['shoes','brown','leather','finishes dressed-up outfits'],['belt','brown','leather','ties brown shoes into the look']);
+advice=function(){const own=(t,c)=>S.items.some(i=>i.type===t&&i.color===c),got=P().bought||[],list=[];
+ const add=(n,w)=>{if(!got.includes(n)&&!avoided(n)&&!list.some(x=>x[0]===n))list.push([n,w])};
+ if(S.items.length)buys().filter(b=>b.good&&!own(b.type,b.color)).slice(0,2).forEach(b=>add([b.color,b.fabric,b.type].filter(Boolean).join(' '),`pairs well with ${b.good} of your ${b.of} ${b.against}`));
+ STAPLES.filter(([t,c])=>!own(t,c)).forEach(([t,c,m,w])=>add(c+' '+m+' '+t,w));
+ const boxes=list.slice(0,5).map(([n,w])=>`<p class="buy"><b>${esc(titled(n,true))}</b><span class="mute">${esc(titled(w,true))}</span><button role="radio" aria-checked="false" aria-label="Bought ${esc(n)}" data-x="bought" data-v="${esc(n)}"></button></p>`).join('');
+ return(boxes?`<div class="buys">${boxes}</div>`:'')+(got.length?'<button class="wide" data-x="unbought" style="display:block;width:100%;margin-top:10px">Undo Last Bought</button>':'')};
+document.addEventListener('click',e=>{const b=e.target.closest('button'),x=b?.dataset.x;if(x!=='bought'&&x!=='unbought')return;
+ if(x==='bought'){P().bought=[...(P().bought||[]),b.dataset.v];note='Marked as bought'}else{(P().bought||[]).pop();note='Brought back'}save();draw()});
+if(canSave)draw();
+</script>
