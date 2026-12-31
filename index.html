@@ -201,7 +201,7 @@ stats(){const ok=S.log.filter(l=>l.ok),count={};ok.forEach(l=>l.ids.forEach(id=>
  const max=Math.max(1,...Object.values(count));
  return`<h1>Your style</h1><p>${S.log.length} choices, ${ok.length} accepted (${S.log.length?Math.round(ok.length/S.log.length*100):0}%).</p><h2>Colors you wear</h2>`+(Object.entries(count).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`<div>${c}: ${n}<div class="bar" style="width:${n/max*100}%"></div></div>`).join('')||'<p class="mute">Accept an outfit to see this.</p>')+`<h2>AI settings</h2><label>AI key (free OpenRouter key, or Gemini)<input id="gkey" type="password" value="${esc(pref('gkey'))}"></label><label>Model (only for Gemini keys)<input id="gmodel" value="${esc(pref('gmodel','gemini-3.8-flash'))}"></label>`}};
 
-function draw(){settle();watchWash();$('#app').innerHTML=(note?`<p role="status">${note}</p>`:'')+views[tab]();
+function draw(){settle();watchWash();$('#app').innerHTML=(note?`<p role="status">${note.replace(/\.$/,'')}</p>`:'')+views[tab]();
  $('#nav').innerHTML=[['today','Today','M12 3v2M12 19v2M3 12h2M19 12h2M6 6l1 1M17 17l1 1M6 18l1-1M17 7l1-1M12 8a4 4 0 100 8 4 4 0 000-8'],['closet','Clothes','M12 8V7a2 2 0 10-2-2M12 8l9 7v2H3v-2z'],['studio','Studio','M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16 13v7M13 16h7'],['shop','Shop','M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2'],['stats','Stats','M5 20v-8M12 20V4M19 20v-11']].map(([k,n,d])=>`<button data-t="${k}" class="${tab===k?'on':''}"${tab===k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${n}</button>`).join('')}
 
 function readPhoto(file){const img=new Image(),url=URL.createObjectURL(file);
@@ -389,7 +389,7 @@ async function latest(){dmsg='Loading the latest from online stores…';draw();
  deals=[...Array(40)].flatMap((_,n)=>ok.map(g=>g.value[n]).filter(Boolean));dealAt=0;if(!deals.length)note=ok.length?'No matching products found.':'No store answered. Check your internet and try again.';
  dmsg=!ok.length?'No store answered. Check your internet and try again.':deals.length?`From ${ok.length} of ${got.length} stores. Check delivery to your pincode on the store’s page.`:'No matches in the latest items. Try another interest in the message box.';draw()}
 const shop0=views.shop;views.shop=()=>{if(deals===null&&!dmsg){dmsg='Loading…';setTimeout(latest)}
- const grid=`<div class="grid">${turn(deals||[],dealAt,8).map(x=>`<figure><a target="_blank" rel="noopener" href="${esc(x.url)}"><img src="${esc(x.img)}" alt="${esc(x.title)}" loading="lazy"><span><i>${esc(x.title)}</i><b>₹${Math.round(x.price)}</b><small>${esc(x.d)}</small></span></a></figure>`).join('')}</div><button data-x="latest">Refresh products</button><label>Add another store’s website<input id="store" placeholder="storename.com" autocapitalize="off"></label><h2>Search bigger sites</h2>`;
+ const grid=`${deals?.length?'<h2>Stylist Picks for You</h2>':''}<div class="grid">${turn(deals||[],dealAt,8).map(x=>`<figure><a target="_blank" rel="noopener" href="${esc(x.url)}"><img src="${esc(x.img)}" alt="${esc(x.title)}" loading="lazy"><span><i>${esc(x.title)}</i><b>₹${Math.round(x.price)}</b><small>${esc(x.d)}</small></span></a></figure>`).join('')}</div><button data-x="latest">Refresh products</button><label>Add another store’s website<input id="store" placeholder="storename.com" autocapitalize="off"></label><h2>Search bigger sites</h2>`;
  return shop0().replace('<h2>Worth buying next</h2>','<h2>Worth buying next</h2>'+grid).replace('Clothing shops within 25 km','Visit in person, within 25 km')};
 document.addEventListener('click',e=>{if(!e.target.closest('[data-x=latest]'))return;if(deals?.length>8){dealAt+=8;note='Showing new products.'}else{note='Looking for products…';latest()}draw()});
 document.addEventListener('change',e=>{const el=e.target;
@@ -664,3 +664,9 @@ document.addEventListener('input',e=>{const id=e.target.id;if(id!=='locality'&&i
 document.addEventListener('click',e=>{if(!e.target.closest('[data-x=editstores]'))return;tab='stats';meOpen=true;draw();$('#store')?.scrollIntoView({block:'center'})});
 if(canSave)draw();
 </script>
+<style>
+/* one heading style everywhere */
+#app h1{font-size:30px!important;font-weight:700!important;line-height:1.2;letter-spacing:-.01em;margin:8px 0 14px!important}
+#app h2{font-size:19px!important;font-weight:600!important;line-height:1.3;letter-spacing:0;margin:26px 0 10px!important}
+.buys{margin-bottom:0}
+</style>
