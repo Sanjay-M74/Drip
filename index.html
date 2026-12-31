@@ -103,7 +103,7 @@ async function tag(d){const id=d.id;if(reading.has(id))return;reading.add(id);no
 async function advise(l){l.advice='Thinking…';draw();
  const say=i=>`${i.color} ${i.pattern} ${i.material} ${i.type}`;
  const liked=S.log.filter(x=>x.ok).slice(-8).map(x=>x.ids.map(byId).filter(Boolean).map(say).join(' + ')).join('; ');
- try{l.advice=await ai([{text:`Give short, practical menswear styling advice (under 80 words, plain text) for: ${l.pick.map(say).join(', ')}. Occasion ${l.occ}, ${S.weather.temp}°C, ${S.weather.sky}. What you know about me: ${P().memory||'nothing yet'}. Never suggest: ${(P().avoid||[]).join(', ')||'nothing listed'}. Outfits I liked before: ${liked||'none yet'}. Styling knowledge: ${tips()}.`}])}catch(e){l.advice='Advice failed: '+e.message}draw()}
+ try{l.advice=await ai([{text:`Give short, practical menswear styling advice (under 80 words, plain text) for: ${l.pick.map(say).join(', ')}. Mention only clothes from this outfit or my other available clothes (${S.items.filter(i=>!held(i)&&!l.pick.includes(i)).map(say).join('; ')||'none'}). Never suggest items I do not own. Occasion ${l.occ}, ${S.weather.temp}°C, ${S.weather.sky}. What you know about me: ${P().memory||'nothing yet'}. Never suggest: ${(P().avoid||[]).join(', ')||'nothing listed'}. Outfits I liked before: ${liked||'none yet'}. Styling knowledge: ${tips()}.`}])}catch(e){l.advice='Advice failed: '+e.message}draw()}
 function wear(pick,occ,key){S.log.push({at:Date.now(),date:today(),ok:true,key,ids:pick.map(i=>i.id),occ,f:feats(pick,occ,S.weather.temp)});
  pick.forEach(i=>{if(!['footwear','accessory'].includes(role(i.type)))i.pending=true})}
 const logRow=l=>`<div class="row">${l.ids.map(byId).filter(Boolean).map(i=>`<img src="${i.img}" alt="${i.type}" width="40" height="52">`).join('')}<span class="mute">${l.date}, ${nice(l.occ)}</span><select data-r="${l.at}" aria-label="Rating"><option value="">Rate</option>${[1,2,3,4,5].map(n=>`<option value="${n}"${l.rating===n?' selected':''}>${n} of 5</option>`).join('')}</select></div>`;
@@ -435,14 +435,14 @@ let learning=false,learnFailed=false,learnTimer=0;
 async function learn(asked){if(learning)return;learning=true;const was=P().stale;P().stale=false;
  const say=i=>`${i.color} ${i.pattern} ${i.material} ${i.type}${i.fit?', '+i.fit:''}, comfort ${i.comfort||3}/5${i.seen?', '+i.seen:''}`;
  const hist=S.log.slice(-30).map(l=>`${l.ok?'liked':'rejected'}${l.rating?' '+l.rating+'/5':''} for ${l.occ}: ${l.ids.map(byId).filter(Boolean).map(i=>i.color+' '+i.type).join(' + ')}`).join('; ');
- try{P().memory=(await ai([{text:`Write a profile of a man's clothing taste and comfort needs, under 120 words, plain text, only from this evidence. Current profile (may include his own edits): ${P().memory||'none'}. His clothes: ${S.items.map(say).join(' | ')}. Outfit choices: ${hist||'none'}. Favourite outfits: ${(S.favs||[]).map(f=>f.occ+': '+f.ids.map(byId).filter(Boolean).map(say).join(' + ')).join('; ')||'none'}. His messages: ${(P().notes||[]).join(' | ')||'none'}. Skin tone: ${P().tone||'unknown'}. Fit: ${P().fit||'unknown'}.`}])).trim();P().learned=today();learnFailed=false;save();if(asked)note='Style memory updated'}catch(e){learnFailed=true;P().stale=was;if(asked)note='Could not learn: '+esc(e.message)}learning=false;redraw()}
+ try{P().memory=(await ai([{text:`Write a profile of a man's clothing taste, comfort needs, current situation and plans, under 250 words, plain text, only from this evidence. Current profile (may include his own edits): ${P().memory||'none'}. His clothes: ${S.items.map(say).join(' | ')}. Outfit choices: ${hist||'none'}. Favourite outfits: ${(S.favs||[]).map(f=>f.occ+': '+f.ids.map(byId).filter(Boolean).map(say).join(' + ')).join('; ')||'none'}. Chat with his stylist, oldest first (learn only from what Me says or agrees to; Stylist lines are context): ${(S.chat||[]).filter(m=>!m.old).slice(-200).map(m=>(m.me?'Me: ':'Stylist: ')+m.t).join(' | ')||(P().notes||[]).join(' | ')||'none'}. Include his current life situation and future plans as he described them, newest taking priority. Skin tone: ${P().tone||'unknown'}. Fit: ${P().fit||'unknown'}.`}])).trim();P().learned=today();learnFailed=false;save();if(asked)note='Style memory updated'}catch(e){learnFailed=true;P().stale=was;if(asked)note='Could not learn: '+esc(e.message)}learning=false;redraw()}
 /* several clothes saved in a row make one request */
 function relearn(){P().stale=true;save();clearTimeout(learnTimer);learnTimer=pref('gkey')?setTimeout(()=>{learnTimer=0;learn()},20000):0}
 const memDraw=draw;draw=function(){memDraw();if(canSave&&pref('gkey')&&S.items.length&&!learnFailed&&!learnTimer&&(P().stale||P().learned!==today()))learn()};
 const memView=views.stats;views.stats=()=>{const h=memView();return meOpen?h.replace('<h2>AI settings</h2>',`<h2>What the AI knows about you</h2><textarea id="memory" rows="6" placeholder="Nothing yet. Add clothes, then tap Learn now.">${esc(P().memory||'')}</textarea><div class="row"><button data-x="learn">Learn now</button><button data-x="forget">Forget</button></div><h2>AI settings</h2>`):h};
 document.addEventListener('click',e=>{const x=e.target.closest('button')?.dataset.x;
  if(x==='learn'){if(!pref('gkey')){note='Add your AI key first';draw()}else learn(true)}
- if(x==='forget'){P().memory='';P().notes=[];P().learned=today();P().stale=false;save();note='Forgotten';draw()}});
+ if(x==='forget'){(S.chat||[]).forEach(m=>m.old=true);P().memory='';P().notes=[];P().learned=today();P().stale=false;save();note='Forgotten';draw()}});
 document.addEventListener('change',e=>{if(e.target.id==='memory'){P().memory=e.target.value.trim();save()}});
 </script>
 <script>
@@ -517,7 +517,7 @@ async function unzip(buf){const d=new DataView(buf),u=new Uint8Array(buf),dec=ne
   out[name]=data;p+=46+len+d.getUint16(p+30,true)+d.getUint16(p+32,true)}return out}
 const toBytes=url=>Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0));
 const toURL=b=>{let t='';for(let i=0;i<b.length;i+=32768)t+=String.fromCharCode(...b.subarray(i,i+32768));return'data:image/jpeg;base64,'+btoa(t)};
-function backupZip(){const files=[],data={app:'drip',saved:today(),lastWash:S.lastWash,favs:S.favs,log:S.log,know:S.know,profile:{...P(),body:undefined},items:S.items.map(i=>({...i,img:undefined}))};
+function backupZip(){const files=[],data={app:'drip',saved:today(),lastWash:S.lastWash,chat:S.chat,favs:S.favs,log:S.log,know:S.know,profile:{...P(),body:undefined},items:S.items.map(i=>({...i,img:undefined}))};
  S.items.forEach(i=>files.push([`photos/${i.id}.jpg`,toBytes(i.img)]));(P().body||[]).forEach((u,n)=>files.push([`body/${n+1}.jpg`,toBytes(u)]));
  return zip([['wardrobe.json',new TextEncoder().encode(JSON.stringify(data))],...files])}
 async function backup(){try{const blob=backupZip(),name=`drip-backup-${today()}.zip`,file=new File([blob],name,{type:'application/zip'});let shared=false;
@@ -540,7 +540,7 @@ async function restore(f){try{const z=await unzip(await f.arrayBuffer()),root=Ob
  const know={pairs:{},tips:[],turn:+d.know?.turn||0,date:''};Object.entries(d.know?.pairs||{}).forEach(([k,w])=>{const[a,b]=k.split('+');if(Object.hasOwn(COLORS,a)&&Object.hasOwn(COLORS,b)&&Number.isFinite(w))know.pairs[k]=Math.max(-1,Math.min(1,w))});
  know.tips=(d.know?.tips||[]).slice(-200).map(t=>({t:str(t.t,200),date:str(t.date,10),how:str(t.how,20),source:{title:str(t.source?.title,200),url:/^https:\/\//.test(t.source?.url)?t.source.url:''}}));
  const favs=(d.favs||[]).map(x=>({ids:strs(x.ids).filter(isId),occ:OCC.includes(x.occ)?x.occ:'casual',f:strs(x.f)}));
- S={...S,favs,items,log,profile,know,lastWash:+d.lastWash||0,backupAt:Date.now()};draft=null;look=null;sel.clear();deals=null;dmsg='';save();note='Backup restored';draw()
+ S={...S,chat:(d.chat||[]).map(m=>({me:!!m.me,t:str(m.t,20000),old:!!m.old})),favs,items,log,profile,know,lastWash:+d.lastWash||0,backupAt:Date.now()};draft=null;look=null;sel.clear();deals=null;dmsg='';save();note='Backup restored';draw()
  }catch(e){note='Could not restore: '+esc(e.message);draw()}}
 
 const knowToday=views.today;views.today=()=>knowToday()+(S.items.length&&Date.now()-(S.backupAt||0)>7*864e5?'<p class="mute">Your clothes are stored only on this phone and have no recent backup.</p><button data-x="backup">Back up now</button>':'');
@@ -569,7 +569,7 @@ if(canSave)draw();
 </script>
 <script>
 const favKey=ids=>[...ids].sort().join();
-const favBtn=(from,ids,occ)=>{const on=(S.favs||[]).some(f=>favKey(f.ids)===favKey(ids)&&f.occ===occ);return`<button class="wide" data-x="fav" data-from="${from}" aria-pressed="${on}">${on?'★ Favourited':'☆ Favourite'}</button>`};
+const favBtn=(from,ids,occ)=>{const on=(S.favs||[]).some(f=>favKey(f.ids)===favKey(ids)&&f.occ===occ);return`<button class="wide" data-x="fav" data-from="${from}" aria-pressed="${on}">${on?'Favourited':'Favourite'}</button>`};
 const todayAll=views.today;views.today=()=>{let h=todayAll();if(look?.pick)h=h.replace('data-a="no">Reject</button></div>',m=>m+favBtn('today',look.pick.map(i=>i.id),look.occ));return h+laundry};
 const studioAll=views.studio;views.studio=()=>studioAll().replace('data-a="wear">Wear this today</button>',m=>m+favBtn('studio',[...sel],sPick||'casual'));
 const closetPrev=views.closet;views.closet=()=>{const h=closetPrev().replace(laundry,''),list=(S.favs||[]).map((f,n)=>`<div class="row">${f.ids.map(byId).filter(Boolean).map(i=>`<img src="${i.img}" alt="${i.color} ${i.type}" width="40" height="52">`).join('')}<span class="mute">${nice(f.occ)}</span><button data-x="favwear" data-n="${n}">Wear</button><button data-x="favdel" data-n="${n}" aria-label="Remove favourite">✕</button></div>`).join('');
@@ -688,3 +688,64 @@ document.addEventListener('click',e=>{const b=e.target.closest('button'),x=b?.da
  if(x==='bought'){P().bought=[...(P().bought||[]),b.dataset.v];note='Marked as bought'}else{(P().bought||[]).pop();note='Brought back'}save();draw()});
 if(canSave)draw();
 </script>
+<style>
+#app .wide{display:block;width:100%;margin:10px 0 0}
+.pair{margin-top:10px}.pair>button{flex:1;margin:0!important}
+#sheet{position:fixed;inset:0;z-index:30;background:#000;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0)}#sheet[hidden]{display:none}
+#sheet header{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);font-size:19px;font-weight:600}
+#sheet header button{min-height:40px;padding:6px 14px}
+#msgs{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain}
+.bub{max-width:82%;padding:9px 13px;border-radius:16px;font-size:15px;line-height:1.4;white-space:pre-wrap;background:var(--card);align-self:flex-start;border-bottom-left-radius:4px}
+.bub.me{align-self:flex-end;background:#2f4560;border-radius:16px 16px 4px 16px}
+.bar2{position:relative;padding:8px 12px calc(env(safe-area-inset-bottom,0px) + 8px)}
+#say{display:block;width:100%;resize:none;height:46px;border-radius:23px;padding:11px 52px 11px 16px;font-size:16px;line-height:22px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+#sheet .send{position:absolute;right:17px;top:13px;width:36px;height:36px;min-height:0;padding:0;border-radius:50%;background:#8fb4dc;display:flex;align-items:center;justify-content:center}
+.send svg{width:18px;height:18px;fill:#0b0f14;display:block;transform:translateX(2px)}
+.fav{background:var(--card);border-radius:14px;padding:12px}.fav div{display:flex;gap:8px;overflow-x:auto;margin:8px 0}.fav img{width:72px;height:96px;object-fit:cover;border-radius:8px}
+.fav div.two button{flex:1}
+</style>
+<script>
+let sheet='',thinking=false,chatError='';
+const panel=document.body.appendChild(document.createElement('section'));panel.id='sheet';panel.hidden=true;
+const fit=()=>{const v=window.visualViewport;if(!v)return;panel.style.top=v.offsetTop+'px';panel.style.height=v.height+'px';panel.style.bottom='auto'};
+window.visualViewport?.addEventListener('resize',fit);window.visualViewport?.addEventListener('scroll',fit);
+function paint(){panel.hidden=!sheet;document.body.style.overflow=sheet?'hidden':'';if(!sheet)return;
+ const head=t=>`<header>${t}<button data-x="shut">Close</button></header>`,unused=0;
+ if(sheet==='chat'){const c=S.chat||[];
+  const box=$('#say'),typed=box?.value||'',had=box&&document.activeElement===box;
+  panel.innerHTML=head('Your Stylist')+`<div id="msgs"><div class="bub">Hi Sanjay, what would you like to wear or explore?</div>${c.map(m=>`<div class="bub${m.me?' me':''}">${esc(m.t)}</div>`).join('')}${thinking?'<div class="bub mute">Typing…</div>':''}${chatError?`<div class="bub mute">${esc(chatError)}</div>`:''}</div><div class="bar2"><textarea id="say" rows="1" placeholder="Message your stylist" aria-label="Message your stylist"></textarea><button class="send" data-x="sendchat" aria-label="Send">${PLANE}</button></div>`;
+  $('#say').value=typed;if(had)$('#say').focus();$('#msgs').scrollTop=1e6}
+ else panel.innerHTML=head('Favourite Outfits')+`<div id="msgs">${(S.favs||[]).map((f,n)=>`<section class="fav"><b>${esc(nice(f.occ))}</b><div>${f.ids.map(byId).filter(Boolean).map(i=>`<img src="${i.img}" alt="${esc(i.color+' '+i.type)}">`).join('')}</div><div class="two"><button data-x="favwear" data-n="${n}">Wear</button><button data-x="favdel" data-n="${n}">Remove</button></div></section>`).join('')||'<p class="mute">No favourites yet. Tap Favourite on an outfit to save it here.</p>'}</div>`}
+const show=()=>{paint();draw()};
+hear=chat;
+async function chat(text){S.chat=[...(S.chat||[]),{me:true,t:text}];P().notes=[...(P().notes||[]),text].slice(-20);parse(text);sync();chatError='';
+ if(!pref('gkey')){S.chat.push({me:false,t:'Noted. Add your AI key in Stats so I can chat with you.'});save();return show()}
+ thinking=true;show();
+ try{const talk=S.chat.filter(m=>!m.old).slice(-40).map(m=>(m.me?'Me: ':'Stylist: ')+m.t).join('\n');
+  const out=await ai([{text:`You are my clothing stylist in an ongoing chat. I am a man in Chennai, ${feel()}. My clothes: ${S.items.map(i=>i.color+' '+i.material+' '+i.type).join(', ')||'none yet'}. When building outfits use only these. What you know about me: ${P().memory||'nothing yet'}. Style knowledge: ${tips()}.\nConversation so far:\n${talk}\nReply to my last message as the next turn. Continue the same topic, use my earlier answers, do not greet again or start over. Under 70 words, plain text. Ask a question only if you truly need the answer.`}]);
+  S.chat.push({me:false,t:out.trim()});save();relearn()}catch(e){chatError='Could not reply: '+e.message;save()}
+ thinking=false;show()}
+const PLANE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg>';
+const studioChat=views.studio;views.studio=()=>studioChat().replace(stylist(),()=>{const c=S.chat||[],last=c.filter(m=>!m.me).pop(),say=thinking?'Typing…':chatError||(c.length&&!c[c.length-1].me?last.t:'');
+ return`<h2>Your Stylist</h2><div class="ask"><textarea id="msg" rows="1" placeholder="Message your stylist" aria-label="Message your stylist"></textarea><button data-x="say" aria-label="Send">${PLANE}</button></div>${say?`<p class="advice">${esc(say)}</p>`:''}<button class="wide" data-x="chat">View Full Chat</button>`});
+const closetChat=views.closet;views.closet=()=>closetChat().replace(/<h2>Favourite outfits<\/h2>[\s\S]*?(?=<h2>\d+ items)/,()=>`<button class="wide" data-x="favs">Favourite Outfits</button>`).replace(/<button data-x="filt" data-v="all"[^>]*>All<\/button>/,'');
+const todayPair=views.today;views.today=()=>todayPair().replace(/(<button class="wide" data-x="fav"[^>]*>[^<]*<\/button>)(<button data-a="advise">[^<]*<\/button>)?/,(m,a,b)=>`<div class="row pair">${a}${b||''}</div>`);
+panel.addEventListener('pointerdown',e=>{if(e.target.closest('.send'))e.preventDefault()});
+/* grows the message box on browsers without field-sizing */
+if(!CSS.supports('field-sizing','content'))document.addEventListener('input',e=>{const t=e.target;if(t.id==='msg'){t.style.height='auto';t.style.height=t.scrollHeight+2+'px'}});
+/* tapping the chosen filter again shows everything */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-x=filt]');if(b&&filt===b.dataset.v)b.dataset.v='all'},true);
+document.addEventListener('click',e=>{const x=e.target.closest('button')?.dataset.x;
+ if(x==='chat'||x==='favs'){sheet=x;fit();paint()}
+ if(x==='shut'){sheet='';paint()}
+ if(x==='sendchat'){const t=$('#say').value.trim();if(t&&!thinking){$('#say').value='';chat(t)}}
+ if(x==='favdel')paint();
+ if(x==='favwear'){sheet='';paint()}});
+if(canSave)draw();
+</script>
+<style>
+.ask{position:relative}
+#app .ask textarea{display:block;width:100%;resize:none;min-height:64px;max-height:128px;field-sizing:content;padding:20.5px 62px 20.5px 18px;font-size:16px;line-height:21px;border-radius:22px;background:var(--card)}
+#app .ask button{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:40px;height:40px;min-height:0;padding:0;margin:0;border:0;border-radius:50%;background:#8fb4dc;display:flex;align-items:center;justify-content:center}
+.ask svg{width:20px;height:20px;fill:#0b0f14;display:block;transform:translateX(2px)}
+</style>
